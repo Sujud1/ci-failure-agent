@@ -26,7 +26,7 @@ inputs:
     default: ""
   model:
     description: "Gemini model name."
-    default: "gemini-2.5-flash"
+    default: "gemini-3.5-flash-lite"
   max-clusters:
     description: "Analyze at most this many root causes (largest first)."
     default: "5"

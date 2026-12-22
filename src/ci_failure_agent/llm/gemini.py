@@ -13,10 +13,11 @@ class GeminiProvider:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         *,
-        max_retries: int = 3,
+        max_retries: int = 5,
         temperature: float = 0.1,
+        timeout_s: float = 90.0,
         client=None,
     ) -> None:
         self.model = model
@@ -29,7 +30,7 @@ class GeminiProvider:
                 raise LLMError(
                     "google-genai is not installed: pip install 'ci-failure-agent[gemini]'"
                 ) from e
-            client = genai.Client(api_key=api_key)
+            client = genai.Client(api_key=api_key, http_options={"timeout": int(timeout_s * 1000)})
         self._client = client
 
     def complete(self, messages: list[Message], *, json_mode: bool = False) -> str:
@@ -58,5 +59,5 @@ class GeminiProvider:
             except Exception as e:  # noqa: BLE001 - SDK raises many types
                 last_err = e
                 if attempt < self.max_retries - 1:
-                    time.sleep(2**attempt)
+                    time.sleep(2 ** (attempt + 1))  # 2, 4, 8, 16s: rides out 429/503 spikes
         raise LLMError(f"Gemini call failed after {self.max_retries} attempts: {last_err}")

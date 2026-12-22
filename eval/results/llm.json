@@ -1,0 +1,490 @@
+{
+  "mode": "llm (gemini-3.5-flash-lite)",
+  "summary": {
+    "scenarios": 10,
+    "bugs": 14,
+    "failures": 38,
+    "pairwise_f1": 0.8833333333333333,
+    "ari": 0.7545454545454545,
+    "purity": 1.0,
+    "cluster_count_exact": 0.7,
+    "category_accuracy": 0.5714285714285714,
+    "category_accuracy_by_type": {
+      "code_bug": 1.0,
+      "dependency": 0.0,
+      "environment": 1.0,
+      "flaky": 0.0,
+      "test_bug": 0.0
+    },
+    "fix_usefulness": 0.8571428571428571,
+    "avg_tool_calls": 1.7142857142857142,
+    "fallbacks": 4,
+    "llm_calls": 66
+  },
+  "scenarios": [
+    {
+      "scenario": "inventory-logic",
+      "bugs": [
+        "inv_wrong_logic"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "AssertionError: assert {'subtotal': ...'total': <n>} == {'subtotal': ...'total': <n>}"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 3,
+          "root_cause": "The subtotal function calculates the sum of item prices rather than the product of price and quantity (i.price * i.qty) for each item.",
+          "suggested_fix": "In src/inventory/pricing.py, change line 7 from `return round(sum(i.price for i in items), 2)` to `return round(sum(i.price * i.qty for i in items), 2)`."
+        }
+      ]
+    },
+    {
+      "scenario": "inventory-import",
+      "bugs": [
+        "inv_broken_import"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 3,
+          "root_cause": "The function `format_sku` in `src/inventory/stock.py` was renamed to `normalize_sku`, breaking imports and references in `src/inventory/report.py` and `tests/test_labels.py`.",
+          "suggested_fix": "Either rename `normalize_sku` back to `format_sku` in `src/inventory/stock.py` or update `src/inventory/stock.py` to re-export `format_sku = normalize_sku` for backwards compatibility, or update the references. Since `format_sku` was likely unintentionally renamed or tests expect it, we can alias it in `src/inventory/stock.py`: `format_sku = normalize_sku`."
+        }
+      ]
+    },
+    {
+      "scenario": "inventory-logic+import",
+      "bugs": [
+        "inv_wrong_logic",
+        "inv_broken_import"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 2,
+          "root_cause": "The subtotal function only adds item.price instead of multiplying by item.qty.",
+          "suggested_fix": "Change line 7 in src/inventory/pricing.py to: return round(sum(i.price * i.qty for i in items), 2)"
+        },
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.95,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 2,
+          "root_cause": "The function format_sku in inventory.stock was renamed to normalize_sku, but test files (such as tests/test_labels.py and tests/test_report.py) still try to import format_sku.",
+          "suggested_fix": "Update tests/test_labels.py and tests/test_report.py to import normalize_sku instead of format_sku, and update any calls to format_sku in those tests to normalize_sku."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-env",
+      "bugs": [
+        "wx_missing_env"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        3
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.7,
+          "mode": "heuristic-fallback",
+          "error": "Gemini call failed after 5 attempts: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+          "tool_calls": 0,
+          "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+          "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-dependency",
+      "bugs": [
+        "wx_dependency"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        4
+      ],
+      "signatures": [
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 1,
+          "root_cause": "src/weather/client.py calls http.fetch_json with the keyword argument 'timeout' instead of 'timeout_s'.",
+          "suggested_fix": "In src/weather/client.py on line 8, change `timeout=5` to `timeout_s=5`."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-units",
+      "bugs": [
+        "wx_units_logic"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 2,
+          "root_cause": "The conversion formula from Celsius to Fahrenheit in c_to_f multiplies by 5/9 instead of 9/5.",
+          "suggested_fix": "Change celsius * 5 / 9 + 32 to celsius * 9 / 5 + 32 in src/weather/units.py"
+        }
+      ]
+    },
+    {
+      "scenario": "weather-env+dep+units",
+      "bugs": [
+        "wx_missing_env",
+        "wx_dependency",
+        "wx_units_logic"
+      ],
+      "failures": 8,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        3,
+        3,
+        2
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key",
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl",
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.7,
+          "mode": "heuristic-fallback",
+          "error": "Gemini call failed after 5 attempts: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+          "tool_calls": 0,
+          "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+          "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
+        },
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 1,
+          "root_cause": "The function fetch_json from fakelib.http expects 'timeout_s' as the parameter name, but src/weather/client.py passes 'timeout'.",
+          "suggested_fix": "In src/weather/client.py, change line 8 from `return http.fetch_json(url, timeout=5, headers=... )` to `return http.fetch_json(url, timeout_s=5, headers=... )`."
+        },
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic-fallback",
+          "error": "Gemini call failed after 5 attempts: empty response from Gemini",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)",
+          "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-flaky",
+      "bugs": [
+        "tasks_flaky"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "test_bug",
+          "category_correct": false,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 4,
+          "root_cause": "The worker has a batch delay of 0.2 seconds, but the test only sleeps for 0.05 seconds before asserting job.result, causing the job to still be in progress (result is None).",
+          "suggested_fix": "In tests/test_worker.py, call job.wait() instead of time.sleep(...) or sleep longer than BATCH_DELAY."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-test-bug",
+      "bugs": [
+        "tasks_test_bug"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic-fallback",
+          "error": "Gemini call failed after 5 attempts: empty response from Gemini",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.",
+          "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-flaky+test-bug",
+      "bugs": [
+        "tasks_flaky",
+        "tasks_test_bug"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        2,
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.5454545454545454,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "test_bug",
+          "category_correct": false,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 4,
+          "root_cause": "The tests replaced reliable job synchronization (`job.wait(timeout=5)`) with an insufficient `time.sleep(0.05)`, whereas the worker batch delay is `0.2` seconds, causing the job to not finish yet when `job.result` is checked.",
+          "suggested_fix": "Revert the test changes in tests/test_worker.py to use `job.wait(timeout=5)` (or `job.wait()` / `job.wait(1.0)`) instead of `time.sleep`."
+        },
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 0.0,
+          "confidence": 0.95,
+          "mode": "llm",
+          "error": null,
+          "tool_calls": 2,
+          "root_cause": "next_run simply adds the interval to the last timestamp instead of calculating the next aligned schedule time based on intervals from the hour/day anchor.",
+          "suggested_fix": "Fix next_run in src/tasks/schedule.py to compute the proper next scheduled time aligned with the interval (e.g., calculating minutes from midnight or hour). For instance, next run after 23:50 with 20-minute intervals should align to 00:00, 00:20, etc., so next_run(23:50, 20) -> 00:20."
+        }
+      ]
+    }
+  ]
+}

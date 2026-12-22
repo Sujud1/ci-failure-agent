@@ -27,7 +27,7 @@ on:
         default: 5
       model:
         type: string
-        default: gemini-2.5-flash
+        default: gemini-3.5-flash-lite
       agent-ref:
         description: "Version of ci-failure-agent to run."
         type: string

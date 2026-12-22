@@ -101,7 +101,7 @@ cfa analyze ... --format json -v              # machine-readable, prints tool ca
 ```
 
 Without `GEMINI_API_KEY`, `analyze` falls back to rule-based analysis and says so.
-`CFA_MODEL` selects the Gemini model (default `gemini-2.5-flash`).
+`CFA_MODEL` selects the Gemini model (default `gemini-3.5-flash-lite`).
 
 ## Demo
 
@@ -214,14 +214,16 @@ Each scenario runs the project's real test suite. Ground truth comes from runnin
 bug in isolation. The changes are committed with a neutral message, so the agent can
 `git diff` but gets no hint from history.
 
-| Metric | Rule-based (no LLM) | LLM agent (Gemini) |
+| Metric | Rule-based (no LLM) | LLM agent (`gemini-3.5-flash-lite`) |
 |---|---|---|
 | Clustering pairwise F1 | **0.88** | same clustering ¹ |
 | Clustering ARI | 0.75 | same clustering ¹ |
 | Cluster purity (no merged causes) | **1.00** | same clustering ¹ |
 | Root-cause count exact | 70% | same clustering ¹ |
-| Category accuracy | 86% (12/14) | not yet run ² |
-| Fix usefulness (rubric 0–1) | 0.64 | not yet run ² |
+| Category accuracy | **86%** (12/14) | 57% (8/14) ² |
+| Fix usefulness (rubric 0–1) | 0.64 | **0.86** ² |
+| Avg tool calls / cluster | 0 | 1.7 |
+| Verdicts that fell back to rules | — | 4/14 ³ |
 
 <details><summary>Per-scenario results (rule-based)</summary>
 
@@ -241,8 +243,23 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 </details>
 
 ¹ Clustering runs before the agent and doesn't use the LLM.
-² Run it with `python eval/run_eval.py --mode llm --delay 4` once `GEMINI_API_KEY` is in
-`.env`. Results are written to `eval/results/llm.{md,json}`.
+² Counted over all 14 bugs, including the 4 fallbacks. Over the 10 verdicts that
+Gemini actually produced: category 50% (5/10), fix usefulness 0.90.
+³ Gemini returned 503 "high demand" errors or empty responses after 5 retries; the agent
+then used the rule-based verdict. Reproduce with
+`python eval/run_eval.py --mode llm --delay 4`; full output is in
+[`eval/results/llm.md`](eval/results/llm.md) and `llm.json`.
+
+**Rule-based vs LLM.** The two are good at different things. The LLM agent writes far
+more useful fixes (0.90 vs 0.64 on the verdicts it produced). It names the exact line and
+change, e.g. "in `client.py` change `timeout=5` to `timeout_s=5`", where the rules give
+generic advice. But it labels categories worse (57% vs 86%). It treated the dependency
+upgrade as a `code_bug` because it fixed the call site after one tool call, without
+looking at the `requirements.txt` bump. It called the sleep-based worker tests `test_bug`
+rather than `flaky`, a defensible but wrong label. Its one confident miss was the wrong
+test expectation, where it proposed "fixing" correct code. Neither approach detects a
+test bug yet. The obvious next steps are using both together (rule category plus LLM
+fix) and requiring a `git_diff` call before the agent may answer.
 
 **Reading the numbers.**
 
@@ -253,8 +270,8 @@ bug in isolation. The changes are committed with a neutral message, so the agent
   mistake: you read one extra explanation instead of missing a cause.
 - **Category errors:** the rule-based baseline gets environment, dependency, flaky and
   code-bug cases right, but it cannot tell a wrong test from wrong code. That needs the
-  git diff showing that only the test file changed, which is exactly what the agent's
-  tools are for.
+  git diff showing that only the test file changed. The agent can call `git_diff`, but
+  in this run it didn't use it to catch the test bug (see above).
 - **Fix usefulness:** scored on the suggested fix only, never the echoed error message.
   Generic advice like "inspect the logic at tests/x.py:5" earns 0.5.
 

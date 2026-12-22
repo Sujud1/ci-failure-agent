@@ -194,6 +194,7 @@ def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
                 "fix_score": fix_usefulness(text, bug.fix_files, bug.fix_keywords),
                 "confidence": v.confidence,
                 "mode": a.mode,
+                "error": a.error,
                 "tool_calls": len(a.steps),
                 "root_cause": v.root_cause,
                 "suggested_fix": v.suggested_fix,
@@ -252,6 +253,7 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
         f"| Category accuracy | {s['category_accuracy']:.0%} |",
         f"| Fix usefulness (rubric 0-1) | {s['fix_usefulness']:.2f} |",
         f"| Avg tool calls / cluster | {s['avg_tool_calls']:.1f} |",
+        f"| Rule-based fallbacks | {s['fallbacks']} / {s['bugs']} |",
         "",
         "| Scenario | Failures | Clusters (truth) | Pairwise F1 "
         "| Categories (pred / truth) | Fix |",
@@ -318,6 +320,11 @@ def main(argv=None) -> int:
     )
     (out_dir / f"{tag}.md").write_text(markdown(mode_name, results, s), encoding="utf-8")
     print(json.dumps(s, indent=2))
+    if llm is not None and s["fallbacks"]:
+        errors = {b["error"] for r in results for b in r["per_bug"] if b.get("error")}
+        print(f"WARNING: {s['fallbacks']} verdict(s) fell back to rules: {errors}", file=sys.stderr)
+        if s["fallbacks"] == s["bugs"]:
+            return 1
     return 0
 
 
