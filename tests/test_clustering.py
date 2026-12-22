@@ -17,9 +17,7 @@ def test_normalize_removes_volatile_parts():
         "Timeout after 30.5s at 2026-12-20T10:00:00Z connecting to 10.0.0.5:5432 "
         "obj 0x7f3a2b1c id 123e4567-e89b-12d3-a456-426614174000 in /home/runner/work/x/src/db.py"
     )
-    assert a == (
-        "Timeout after <n>s at <ts> connecting to <ip> obj <hex> id <uuid> in db.py"
-    )
+    assert a == ("Timeout after <n>s at <ts> connecting to <ip> obj <hex> id <uuid> in db.py")
     assert normalize_text(r"C:\work\proj\app\calc.py:7") == "calc.py:<n>"
     assert normalize_text("src/shop/db.py line 12") == "db.py line <n>"
     assert normalize_text("commit deadbeefcafe1234") == "commit <hash>"

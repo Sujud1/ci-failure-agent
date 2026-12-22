@@ -36,3 +36,45 @@ def test_cluster_formats(capsys, tmp_path):
 def test_missing_file(capsys):
     assert main(["cluster", "nope.xml"]) == 2
     assert "error" in capsys.readouterr().err
+
+
+def test_analyze_no_llm(capsys, sample_repo):
+    assert main(["analyze", XML, "--repo", str(sample_repo), "--no-llm", "-v"]) == 0
+    cap = capsys.readouterr()
+    assert "category:   environment" in cap.out
+    assert "mode=heuristic" in cap.err
+    assert main(["analyze", XML, "--repo", str(sample_repo), "--no-llm", "--format", "json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data[0]["verdict"]["category"] == "code_bug"
+    assert (
+        main(["analyze", XML, "--repo", str(sample_repo), "--no-llm", "--format", "markdown"]) == 0
+    )
+    assert "| Category |" in capsys.readouterr().out
+
+
+def test_analyze_without_key_notes_fallback(capsys, sample_repo, monkeypatch):
+    monkeypatch.setattr("ci_failure_agent.cli.get_provider", lambda s: None)
+    assert main(["analyze", XML, "--repo", str(sample_repo)]) == 0
+    assert "GEMINI_API_KEY not set" in capsys.readouterr().err
+
+
+def test_analyze_with_fake_llm(capsys, sample_repo, monkeypatch):
+    from ci_failure_agent.llm import FakeLLM
+
+    final = {
+        "final": {
+            "root_cause": "rc",
+            "category": "flaky",
+            "confidence": 0.5,
+            "suggested_fix": "retry",
+        }
+    }
+    monkeypatch.setattr(
+        "ci_failure_agent.cli.get_provider", lambda s: FakeLLM(responder=lambda m: final)
+    )
+    assert main(["analyze", XML, "--repo", str(sample_repo), "-v"]) == 0
+    assert capsys.readouterr().out.count("category:   flaky") == 3
+
+
+def test_analyze_bad_repo(capsys):
+    assert main(["analyze", XML, "--repo", "does/not/exist", "--no-llm"]) == 2

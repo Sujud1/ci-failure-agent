@@ -38,9 +38,35 @@ _IN_FUNC = re.compile(
 )
 
 _STOP = {
-    "the", "and", "for", "not", "with", "from", "was", "are", "this", "that", "self",
-    "assert", "where", "none", "true", "false", "def", "return", "line", "file", "in",
-    "is", "of", "to", "at", "py", "error", "lambda", "module",
+    "the",
+    "and",
+    "for",
+    "not",
+    "with",
+    "from",
+    "was",
+    "are",
+    "this",
+    "that",
+    "self",
+    "assert",
+    "where",
+    "none",
+    "true",
+    "false",
+    "def",
+    "return",
+    "line",
+    "file",
+    "in",
+    "is",
+    "of",
+    "to",
+    "at",
+    "py",
+    "error",
+    "lambda",
+    "module",
 }
 
 
@@ -99,9 +125,7 @@ def fingerprint(f: Failure) -> str:
 
 def _tokens(text: str) -> list[str]:
     return [
-        t.lower()
-        for t in _TOKEN.findall(text)
-        if t.lower() not in _STOP and not _is_test_token(t)
+        t.lower() for t in _TOKEN.findall(text) if t.lower() not in _STOP and not _is_test_token(t)
     ]
 
 
