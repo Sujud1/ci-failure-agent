@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ci-failure-agent"
+version = "0.1.0"
+description = "AI agent that triages failing CI runs: parses test reports and logs, clusters failures by root cause, and explains likely fixes."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["python-dotenv>=1.0"]
+
+[project.optional-dependencies]
+gemini = ["google-genai>=1.0"]
+mcp = ["mcp>=1.2"]
+all = ["google-genai>=1.0", "mcp>=1.2"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6"]
+
+[project.scripts]
+cfa = "ci_failure_agent.cli:main"
+cfa-mcp = "ci_failure_agent.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ci_failure_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["ci_failure_agent"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
