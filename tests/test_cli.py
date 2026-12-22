@@ -78,3 +78,36 @@ def test_analyze_with_fake_llm(capsys, sample_repo, monkeypatch):
 
 def test_analyze_bad_repo(capsys):
     assert main(["analyze", XML, "--repo", "does/not/exist", "--no-llm"]) == 2
+
+
+def test_comment_dry_run_and_errors(capsys, tmp_path, monkeypatch):
+    body = tmp_path / "r.md"
+    body.write_text("report", encoding="utf-8")
+    assert main(["comment", str(body), "--repo", "o/r", "--pr", "3", "--dry-run"]) == 0
+    assert "[dry-run] would post to o/r#3" in capsys.readouterr().out
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    assert main(["comment", str(body), "--repo", "o/r", "--pr", "3"]) == 2
+    assert main(["comment", str(tmp_path / "missing.md"), "--repo", "o/r", "--pr", "3"]) == 2
+
+
+def test_comment_posts(capsys, tmp_path, monkeypatch):
+    from ci_failure_agent import github
+
+    body = tmp_path / "r.md"
+    body.write_text("report", encoding="utf-8")
+    calls = {}
+
+    def fake(repo, pr, text, token):
+        calls.update(repo=repo, pr=pr, token=token)
+        return {"action": "created", "id": 1, "url": "u"}
+
+    monkeypatch.setattr(github, "upsert_pr_comment", fake)
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    assert main(["comment", str(body), "--repo", "o/r", "--pr", "3"]) == 0
+    assert calls == {"repo": "o/r", "pr": 3, "token": "tok"}
+
+    def boom(*a):
+        raise github.GitHubError("nope")
+
+    monkeypatch.setattr(github, "upsert_pr_comment", boom)
+    assert main(["comment", str(body), "--repo", "o/r", "--pr", "3"]) == 1

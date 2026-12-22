@@ -1,0 +1,50 @@
+# End-to-end check of action.yml: inject a known bug into a benchmark project,
+# let its tests fail, then triage the report in dry-run mode.
+name: Action self-test
+
+on:
+  push:
+    branches: [main]
+    paths: ["action.yml", "src/**", "eval/**", ".github/workflows/action-selftest.yml"]
+  pull_request:
+    paths: ["action.yml", "src/**", ".github/workflows/action-selftest.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  failing-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - name: Prepare a project with injected bugs
+        run: |
+          python - <<'PY'
+          import sys; sys.path[:0] = ["eval", "src"]
+          import run_eval
+          from bugs import BUGS
+          run_eval.prepare("demo", "weather", [BUGS[b] for b in ("wx_dependency", "wx_units_logic")])
+          PY
+      - name: Run tests (expected to fail)
+        id: tests
+        continue-on-error: true
+        working-directory: eval/.work/demo
+        env:
+          WEATHER_API_KEY: dummy
+        run: python -m pytest --junitxml=junit.xml
+      - name: Triage with ci-failure-agent (dry run)
+        uses: ./
+        with:
+          reports: eval/.work/demo/junit.xml
+          repo-path: eval/.work/demo
+          dry-run: "true"
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+      - name: Tests must have failed
+        if: steps.tests.outcome != 'failure'
+        run: exit 1

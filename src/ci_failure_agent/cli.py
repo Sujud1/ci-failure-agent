@@ -35,6 +35,13 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--max-steps", type=int, default=8, help="tool-call budget per cluster")
     an.add_argument("--max-clusters", type=int, default=10, help="analyze at most N clusters")
     an.add_argument("-v", "--verbose", action="store_true", help="print agent tool calls")
+
+    cm = sub.add_parser("comment", help="post/update the analysis as a PR comment")
+    cm.add_argument("body_file", help="markdown file produced by `cfa analyze --format markdown`")
+    cm.add_argument("--repo", required=True, help="owner/name")
+    cm.add_argument("--pr", required=True, type=int, help="pull request number")
+    cm.add_argument("--token", help="GitHub token (default: $GITHUB_TOKEN)")
+    cm.add_argument("--dry-run", action="store_true", help="print instead of posting")
     return p
 
 
@@ -46,12 +53,24 @@ def _emit(text: str, output: str | None) -> None:
         sys.stdout.write(text)
 
 
+def _safe_console() -> None:
+    """Never crash on characters the console encoding can't show (e.g. cp1252 + emoji)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):  # pragma: no cover - non-standard streams
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_console()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:
         parser.print_help()
         return 0
+    if args.command == "comment":
+        return _comment(args)
     try:
         failures = parse_paths(args.paths)
     except (FileNotFoundError, ValueError) as e:
@@ -77,6 +96,34 @@ def main(argv: list[str] | None = None) -> int:
         _emit(render_markdown(clusters), args.output)
     else:
         _emit(render_text(clusters), args.output)
+    return 0
+
+
+def _comment(args) -> int:
+    import os
+
+    from .github import GitHubError, upsert_pr_comment
+
+    try:
+        with open(args.body_file, encoding="utf-8") as fh:
+            body = fh.read()
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if args.dry_run:
+        print(f"[dry-run] would post to {args.repo}#{args.pr} ({len(body)} chars):\n")
+        print(body)
+        return 0
+    token = args.token or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        print("error: no GitHub token (use --token or set GITHUB_TOKEN)", file=sys.stderr)
+        return 2
+    try:
+        res = upsert_pr_comment(args.repo, args.pr, body, token)
+    except GitHubError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"{res['action']} comment {res['id']}: {res['url']}")
     return 0
 
 

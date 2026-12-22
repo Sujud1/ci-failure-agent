@@ -1,0 +1,75 @@
+# Reusable workflow: call it from a job that runs after your tests fail.
+#
+#   triage:
+#     needs: test
+#     if: failure()
+#     uses: Sujud1/ci-failure-agent/.github/workflows/analyze-failures.yml@main
+#     with:
+#       artifact-name: test-reports
+#       dry-run: false
+#     secrets:
+#       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+name: Analyze CI failures
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: "Name of the uploaded artifact holding JUnit XML / log files."
+        type: string
+        required: true
+      dry-run:
+        description: "Only write the job summary; do not comment on the PR."
+        type: boolean
+        default: true
+      max-clusters:
+        type: number
+        default: 5
+      model:
+        type: string
+        default: gemini-2.5-flash
+      agent-ref:
+        description: "Version of ci-failure-agent to run."
+        type: string
+        default: main
+    secrets:
+      GEMINI_API_KEY:
+        required: false
+    outputs:
+      report-path:
+        value: ${{ jobs.analyze.outputs.report-path }}
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    outputs:
+      report-path: ${{ steps.cfa.outputs.report-path }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20  # lets the agent read the recent git diff
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ runner.temp }}/ci-reports
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Sujud1/ci-failure-agent
+          ref: ${{ inputs.agent-ref }}
+          path: .ci-failure-agent
+
+      - id: cfa
+        uses: ./.ci-failure-agent
+        with:
+          reports: ${{ runner.temp }}/ci-reports
+          dry-run: ${{ inputs.dry-run }}
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          model: ${{ inputs.model }}
+          max-clusters: ${{ inputs.max-clusters }}
