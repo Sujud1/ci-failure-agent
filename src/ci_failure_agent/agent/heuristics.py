@@ -44,7 +44,7 @@ def _module_in_repo(module: str, tools: RepoTools | None) -> bool | None:
 
 def heuristic_verdict(cluster: Cluster, tools: RepoTools | None = None) -> Verdict:
     f = cluster.representative
-    msg = f.message or ""
+    msg = " ".join((f.message or "").split())  # single line for display
     etype = f.error_type.rsplit(".", 1)[-1]
     text = f"{msg}\n{f.stack_trace}"
     loc = f"{f.file}:{f.line}" if f.file else "the failing line"
