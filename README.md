@@ -12,3 +12,12 @@ pip install -r requirements-dev.txt
 cp .env.example .env   # then put your GEMINI_API_KEY in .env (never committed)
 pytest
 ```
+
+## MCP server
+
+```bash
+pip install -e ".[mcp,gemini]"
+claude mcp add ci-failure-agent -- cfa-mcp
+```
+
+Tools: `parse_ci_failures`, `cluster_ci_failures`, `analyze_ci_failures`.
