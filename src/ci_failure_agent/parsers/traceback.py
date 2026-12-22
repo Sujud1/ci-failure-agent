@@ -33,6 +33,14 @@ _LIB_MARKERS = (
 )
 
 
+# ANSI colour codes, raw or as escaped by pytest's JUnit writer ("#x1B[33m")
+_ANSI = re.compile(r"(?:\x1b|#x1B)\[[0-9;?]*[A-Za-z]")
+
+
+def strip_ansi(text: str) -> str:
+    return _ANSI.sub("", text) if text else text
+
+
 def normalize_path(path: str) -> str:
     return path.replace("\\", "/")
 

@@ -1,0 +1,325 @@
+"""Run the labeled benchmark.
+
+For every scenario: copy a sample project, commit a clean baseline, inject the
+scenario's bugs in a second commit, run pytest -> JUnit XML, then cluster and
+analyze with ci-failure-agent. Ground truth for each failing test comes from
+running every bug in isolation.
+
+    python eval/run_eval.py --mode heuristic
+    python eval/run_eval.py --mode llm --delay 4      # needs GEMINI_API_KEY in .env
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "src"))
+
+from bugs import BASE_ENV, BUGS, SCENARIOS, Bug, Scenario  # noqa: E402
+
+from ci_failure_agent.agent import RepoTools, TriageAgent  # noqa: E402
+from ci_failure_agent.clustering import cluster_failures, normalize_text  # noqa: E402
+from ci_failure_agent.config import load_settings  # noqa: E402
+from ci_failure_agent.evaluation import (  # noqa: E402
+    adjusted_rand_index,
+    fix_usefulness,
+    pairwise_scores,
+    purity,
+)
+from ci_failure_agent.llm import get_provider  # noqa: E402
+from ci_failure_agent.models import Failure  # noqa: E402
+from ci_failure_agent.parsers import parse_junit  # noqa: E402
+
+WORK = HERE / ".work"
+PROJECTS = HERE / "projects"
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "bench",
+    "GIT_AUTHOR_EMAIL": "bench@example.com",
+    "GIT_COMMITTER_NAME": "bench",
+    "GIT_COMMITTER_EMAIL": "bench@example.com",
+}
+
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(root), *args],
+        check=True,
+        capture_output=True,
+        env={**os.environ, **GIT_ENV},
+    )
+
+
+def apply_bug(root: Path, bug: Bug) -> None:
+    for rel, old, new in bug.edits:
+        p = root / rel
+        text = p.read_text(encoding="utf-8")
+        if old is None:
+            text = new
+        else:
+            if old not in text:
+                raise RuntimeError(f"{bug.id}: {old!r} not found in {rel}")
+            text = text.replace(old, new)
+        p.write_text(text, encoding="utf-8", newline="\n")
+
+
+def prepare(name: str, project: str, bugs: list[Bug]) -> Path:
+    root = WORK / name
+    if root.exists():
+        shutil.rmtree(root, onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
+    shutil.copytree(PROJECTS / project, root, ignore=shutil.ignore_patterns("__pycache__"))
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "Initial import")
+    for b in bugs:
+        apply_bug(root, b)
+    if any(b.edits for b in bugs):
+        git(root, "commit", "-q", "-am", "Update project")  # neutral: no hint in history
+    else:
+        git(root, "commit", "-q", "--allow-empty", "-m", "Update project")
+    return root
+
+
+def run_pytest(root: Path, bugs: list[Bug]) -> list[Failure]:
+    env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH"}}
+    env.update(BASE_ENV)
+    for b in bugs:
+        for var in b.unset_env:
+            env.pop(var, None)
+    report = root / "report.xml"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--continue-on-collection-errors",
+            f"--junitxml={report}",
+        ],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    failures = parse_junit(report)
+    report.unlink()
+    return failures
+
+
+def ground_truth(scenario: Scenario) -> dict[str, list[tuple[str, str]]]:
+    """test_id -> [(bug_id, error_type), ...] from isolated runs of each bug."""
+    labels: dict[str, list[tuple[str, str]]] = {}
+    for bug_id in scenario.bugs:
+        root = prepare(f"{scenario.id}__only__{bug_id}", scenario.project, [BUGS[bug_id]])
+        for f in run_pytest(root, [BUGS[bug_id]]):
+            labels.setdefault(f.test_id, []).append((bug_id, f.error_type))
+    return labels
+
+
+def label_for(f: Failure, labels: dict[str, list[tuple[str, str]]]) -> str | None:
+    cands = labels.get(f.test_id, [])
+    if len(cands) == 1:
+        return cands[0][0]
+    same_type = [b for b, t in cands if t == f.error_type]
+    return same_type[0] if len(same_type) == 1 else None
+
+
+class Throttled:
+    """Wrap a provider to space out calls (free-tier rate limits)."""
+
+    def __init__(self, inner, delay: float):
+        self.inner, self.delay, self.name, self.calls = inner, delay, inner.name, 0
+        self._last = 0.0
+
+    def complete(self, messages, *, json_mode=False):
+        wait = self.delay - (time.monotonic() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.monotonic()
+        self.calls += 1
+        return self.inner.complete(messages, json_mode=json_mode)
+
+
+def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
+    bugs = [BUGS[b] for b in scenario.bugs]
+    labels = ground_truth(scenario)
+    root = prepare(scenario.id, scenario.project, bugs)
+    failures = run_pytest(root, bugs)
+    clusters = cluster_failures(failures)
+    cluster_of = {id(f): c.id for c in clusters for f in c.failures}
+
+    truth, pred, unlabeled = [], [], 0
+    for f in failures:
+        lab = label_for(f, labels)
+        if lab is None:
+            unlabeled += 1
+            continue
+        truth.append(lab)
+        pred.append(cluster_of[id(f)])
+
+    agent = TriageAgent(llm, RepoTools(root), max_steps=max_steps)
+    analyses = {c.id: agent.analyze(c) for c in clusters}
+
+    per_bug = []
+    for bug in bugs:
+        members = Counter(p for t, p in zip(truth, pred, strict=True) if t == bug.id)
+        if not members:
+            per_bug.append({"bug": bug.id, "detected": False})
+            continue
+        cid = members.most_common(1)[0][0]
+        a = analyses[cid]
+        v = a.verdict
+        # score only the fix + files: the root cause often just echoes the error message
+        text = f"{v.suggested_fix}\n{' '.join(v.files)}"
+        per_bug.append(
+            {
+                "bug": bug.id,
+                "detected": True,
+                "expected_category": bug.category,
+                "predicted_category": v.category.value,
+                "category_correct": v.category.value == bug.category,
+                "fix_score": fix_usefulness(text, bug.fix_files, bug.fix_keywords),
+                "confidence": v.confidence,
+                "mode": a.mode,
+                "tool_calls": len(a.steps),
+                "root_cause": v.root_cause,
+                "suggested_fix": v.suggested_fix,
+            }
+        )
+    pw = pairwise_scores(truth, pred)
+    return {
+        "scenario": scenario.id,
+        "bugs": list(scenario.bugs),
+        "failures": len(failures),
+        "unlabeled": unlabeled,
+        "clusters": len(clusters),
+        "cluster_sizes": [c.size for c in clusters],
+        "signatures": [normalize_text(c.signature)[:100] for c in clusters],
+        "pairwise": pw,
+        "ari": adjusted_rand_index(truth, pred),
+        "purity": purity(truth, pred),
+        "count_exact": len(clusters) == len(bugs),
+        "per_bug": per_bug,
+    }
+
+
+def summarize(results: list[dict]) -> dict:
+    bugs = [b for r in results for b in r["per_bug"] if b["detected"]]
+    by_cat: dict[str, list[bool]] = {}
+    for b in bugs:
+        by_cat.setdefault(b["expected_category"], []).append(b["category_correct"])
+    return {
+        "scenarios": len(results),
+        "bugs": sum(len(r["bugs"]) for r in results),
+        "failures": sum(r["failures"] for r in results),
+        "pairwise_f1": statistics.mean(r["pairwise"]["f1"] for r in results),
+        "ari": statistics.mean(r["ari"] for r in results),
+        "purity": statistics.mean(r["purity"] for r in results),
+        "cluster_count_exact": sum(r["count_exact"] for r in results) / len(results),
+        "category_accuracy": sum(b["category_correct"] for b in bugs) / len(bugs),
+        "category_accuracy_by_type": {k: sum(v) / len(v) for k, v in sorted(by_cat.items())},
+        "fix_usefulness": statistics.mean(b["fix_score"] for b in bugs),
+        "avg_tool_calls": statistics.mean(b["tool_calls"] for b in bugs),
+        "fallbacks": sum(b["mode"] == "heuristic-fallback" for b in bugs),
+    }
+
+
+def markdown(mode: str, results: list[dict], s: dict) -> str:
+    out = [
+        f"## Mode: `{mode}`",
+        "",
+        f"{s['scenarios']} scenarios, {s['bugs']} injected bugs, {s['failures']} failing tests.",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Clustering pairwise F1 | {s['pairwise_f1']:.2f} |",
+        f"| Clustering ARI | {s['ari']:.2f} |",
+        f"| Cluster purity | {s['purity']:.2f} |",
+        f"| Root-cause count exact | {s['cluster_count_exact']:.0%} |",
+        f"| Category accuracy | {s['category_accuracy']:.0%} |",
+        f"| Fix usefulness (rubric 0-1) | {s['fix_usefulness']:.2f} |",
+        f"| Avg tool calls / cluster | {s['avg_tool_calls']:.1f} |",
+        "",
+        "| Scenario | Failures | Clusters (truth) | Pairwise F1 "
+        "| Categories (pred / truth) | Fix |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        cats = ", ".join(
+            f"{b.get('predicted_category', '-')}/{b.get('expected_category', '-')}"
+            + ("" if b.get("category_correct") else " ✗")
+            for b in r["per_bug"]
+        )
+        fix = statistics.mean(b.get("fix_score", 0) for b in r["per_bug"])
+        out.append(
+            f"| {r['scenario']} | {r['failures']} | {r['clusters']} ({len(r['bugs'])}) | "
+            f"{r['pairwise']['f1']:.2f} | {cats} | {fix:.2f} |"
+        )
+    return "\n".join(out) + "\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["heuristic", "llm"], default="heuristic")
+    ap.add_argument("--delay", type=float, default=0.0, help="min seconds between LLM calls")
+    ap.add_argument("--max-steps", type=int, default=6)
+    ap.add_argument("--only", nargs="*", help="scenario ids to run")
+    args = ap.parse_args(argv)
+
+    llm = None
+    if args.mode == "llm":
+        settings = load_settings(HERE.parent / ".env")
+        llm = get_provider(settings)
+        if llm is None:
+            print("GEMINI_API_KEY not set (.env); cannot run --mode llm", file=sys.stderr)
+            return 2
+        llm = Throttled(llm, args.delay)
+        mode_name = f"llm ({settings.model})"
+    else:
+        mode_name = "heuristic (no LLM)"
+
+    WORK.mkdir(exist_ok=True)
+    results = []
+    for sc in SCENARIOS:
+        if args.only and sc.id not in args.only:
+            continue
+        t0 = time.time()
+        r = run_scenario(sc, llm, args.max_steps)
+        results.append(r)
+        cats = [b.get("predicted_category") for b in r["per_bug"]]
+        print(
+            f"{sc.id:28s} failures={r['failures']:2d} clusters={r['clusters']} "
+            f"(truth {len(sc.bugs)}) f1={r['pairwise']['f1']:.2f} cats={cats} "
+            f"[{time.time() - t0:.0f}s]",
+            flush=True,
+        )
+    s = summarize(results)
+    if llm is not None:
+        s["llm_calls"] = llm.calls
+    out_dir = HERE / "results"
+    out_dir.mkdir(exist_ok=True)
+    tag = args.mode
+    (out_dir / f"{tag}.json").write_text(
+        json.dumps({"mode": mode_name, "summary": s, "scenarios": results}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / f"{tag}.md").write_text(markdown(mode_name, results, s), encoding="utf-8")
+    print(json.dumps(s, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -119,15 +119,6 @@ def heuristic_verdict(cluster: Cluster, tools: RepoTools | None = None) -> Verdi
             "Check CI environment variables, services and permissions for this job.",
         )
 
-    if _FLAKY_WORDS.search(text) or etype in {"TimeoutError", "Timeout"}:
-        return v(
-            Category.FLAKY,
-            0.5,
-            "Timing-sensitive test fails intermittently.",
-            "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition "
-            "instead of fixed sleeps.",
-        )
-
     if (lib_frames and deepest_is_lib and etype in {"AttributeError", "TypeError"}) or (
         etype in {"AttributeError", "TypeError"} and _DEP_WORDS.search(msg)
     ):
@@ -137,6 +128,15 @@ def heuristic_verdict(cluster: Cluster, tools: RepoTools | None = None) -> Verdi
             f"Library API changed: {etype}: {msg[:150]}",
             "Pin the dependency to the last working version or update the call site "
             "to the new API.",
+        )
+
+    if _FLAKY_WORDS.search(text) or etype in {"TimeoutError", "Timeout"}:
+        return v(
+            Category.FLAKY,
+            0.5,
+            "Timing-sensitive test fails intermittently.",
+            "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition "
+            "instead of fixed sleeps.",
         )
 
     in_test_only = f.file is not None and re.search(r"(^|/)(tests?/|test_|conftest)", f.file)

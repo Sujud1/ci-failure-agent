@@ -176,9 +176,18 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+W_TEXT, W_FRAMES, W_TYPE = 0.6, 0.25, 0.15
+
+
 def similarity(a: _Features, b: _Features, va: dict, vb: dict) -> float:
+    """Weighted similarity in [0, 1]. Frame overlap only counts when both sides have frames
+    (assertion failures raised directly in a test have none), so a missing signal is not
+    treated as disagreement."""
     same_type = 1.0 if a.error_type == b.error_type else 0.0
-    return 0.6 * _cos(va, vb) + 0.25 * _jaccard(a.frames, b.frames) + 0.15 * same_type
+    score = W_TEXT * _cos(va, vb) + W_TYPE * same_type
+    if a.frames and b.frames:
+        return score + W_FRAMES * _jaccard(a.frames, b.frames)
+    return score / (W_TEXT + W_TYPE)
 
 
 DEFAULT_THRESHOLD = 0.5

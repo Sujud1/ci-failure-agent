@@ -1,0 +1,475 @@
+{
+  "mode": "heuristic (no LLM)",
+  "summary": {
+    "scenarios": 10,
+    "bugs": 14,
+    "failures": 38,
+    "pairwise_f1": 0.8833333333333333,
+    "ari": 0.7545454545454545,
+    "purity": 1.0,
+    "cluster_count_exact": 0.7,
+    "category_accuracy": 0.8571428571428571,
+    "category_accuracy_by_type": {
+      "code_bug": 1.0,
+      "dependency": 1.0,
+      "environment": 1.0,
+      "flaky": 1.0,
+      "test_bug": 0.0
+    },
+    "fix_usefulness": 0.6428571428571429,
+    "avg_tool_calls": 0,
+    "fallbacks": 0
+  },
+  "scenarios": [
+    {
+      "scenario": "inventory-logic",
+      "bugs": [
+        "inv_wrong_logic"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "AssertionError: assert {'subtotal': ...'total': <n>} == {'subtotal': ...'total': <n>}"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
+          "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "inventory-import",
+      "bugs": [
+        "inv_broken_import"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.6,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
+          "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1."
+        }
+      ]
+    },
+    {
+      "scenario": "inventory-logic+import",
+      "bugs": [
+        "inv_wrong_logic",
+        "inv_broken_import"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
+          "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly."
+        },
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.6,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
+          "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-env",
+      "bugs": [
+        "wx_missing_env"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        3
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.7,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+          "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-dependency",
+      "bugs": [
+        "wx_dependency"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        4
+      ],
+      "signatures": [
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "dependency",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.45,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
+          "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-units",
+      "bugs": [
+        "wx_units_logic"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0\n +  where 87.6 = c_to_f(100)",
+          "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "weather-env+dep+units",
+      "bugs": [
+        "wx_missing_env",
+        "wx_dependency",
+        "wx_units_logic"
+      ],
+      "failures": 8,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        3,
+        3,
+        2
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key",
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl",
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.7,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+          "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
+        },
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "dependency",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.45,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
+          "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API."
+        },
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0\n +  where 87.6 = c_to_f(100)",
+          "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-flaky",
+      "bugs": [
+        "tasks_flaky"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "flaky",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.5,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Timing-sensitive test fails intermittently.",
+          "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-test-bug",
+      "bugs": [
+        "tasks_test_bug"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20)\n +  where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20)\n +    where dat",
+          "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    },
+    {
+      "scenario": "tasks-flaky+test-bug",
+      "bugs": [
+        "tasks_flaky",
+        "tasks_test_bug"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        2,
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.5454545454545454,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "flaky",
+          "category_correct": true,
+          "fix_score": 0.5,
+          "confidence": 0.5,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "Timing-sensitive test fails intermittently.",
+          "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps."
+        },
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "code_bug",
+          "category_correct": false,
+          "fix_score": 0.5,
+          "confidence": 0.4,
+          "mode": "heuristic",
+          "tool_calls": 0,
+          "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20)\n +  where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20)\n +    where dat",
+          "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly."
+        }
+      ]
+    }
+  ]
+}

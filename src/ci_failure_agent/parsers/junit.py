@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from ..models import Failure
-from .traceback import extract_error, failing_location, normalize_path
+from .traceback import extract_error, failing_location, normalize_path, strip_ansi
 
 
 class ParseError(ValueError):
@@ -41,8 +41,9 @@ def parse_junit_string(xml_text: str, source: str = "") -> list[Failure]:
     for case in root.iter("testcase"):
         for tag in ("failure", "error"):
             for el in case.findall(tag):
-                trace = (el.text or "").strip()
-                err_type, msg = extract_error(trace, el.get("message"), el.get("type"))
+                trace = strip_ansi((el.text or "").strip())
+                message = strip_ansi(el.get("message") or "")
+                err_type, msg = extract_error(trace, message, el.get("type"))
                 path, line = failing_location(trace)
                 if path is None and case.get("file"):
                     path = normalize_path(case.get("file"))
