@@ -76,3 +76,9 @@ def test_gemini_provider_retries_then_fails(monkeypatch):
     models = _FakeModels([RuntimeError("boom"), "fine"])
     p = GeminiProvider("k", client=SimpleNamespace(models=models), max_retries=3)
     assert p.complete([Message("user", "u")]) == "fine"
+
+
+def test_get_provider_builds_gemini_with_key():
+    pytest.importorskip("google.genai")
+    p = get_provider(Settings(gemini_api_key="dummy-key", model="gemini-x"))
+    assert isinstance(p, GeminiProvider) and p.model == "gemini-x"
