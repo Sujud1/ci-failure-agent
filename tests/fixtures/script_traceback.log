@@ -1,0 +1,13 @@
+2026-12-20T10:00:01.0000000Z ##[group]Run python scripts/migrate.py
+2026-12-20T10:00:01.1000000Z python scripts/migrate.py
+2026-12-20T10:00:01.2000000Z ##[endgroup]
+2026-12-20T10:00:02.0000000Z Applying migration 0042...
+2026-12-20T10:00:02.1000000Z Traceback (most recent call last):
+2026-12-20T10:00:02.1000000Z   File "/home/runner/work/shop/shop/scripts/migrate.py", line 30, in <module>
+2026-12-20T10:00:02.1000000Z     main()
+2026-12-20T10:00:02.1000000Z   File "/home/runner/work/shop/shop/scripts/migrate.py", line 22, in main
+2026-12-20T10:00:02.1000000Z     conn = psycopg.connect(os.environ["DATABASE_URL"])
+2026-12-20T10:00:02.1000000Z   File "/usr/lib/python3.12/os.py", line 714, in __getitem__
+2026-12-20T10:00:02.1000000Z     raise KeyError(key) from None
+2026-12-20T10:00:02.1000000Z KeyError: 'DATABASE_URL'
+2026-12-20T10:00:02.2000000Z ##[error]Process completed with exit code 1.

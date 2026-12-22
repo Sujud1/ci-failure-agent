@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="2" failures="3" skipped="0" tests="6" time="0.082" timestamp="2026-12-22T18:16:15.042887+02:00" hostname="build-host"><testcase classname="" name="tests.test_broken_import" time="0.000"><error message="collection failure">ImportError while importing test module 'C:\work\sample\tests\test_broken_import.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+..\..\..\..\..\..\Programs\Python\Python313\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_broken_import.py:1: in &lt;module&gt;
+    from app.missing import thing
+E   ModuleNotFoundError: No module named 'app.missing'</error></testcase><testcase classname="tests.test_calc" name="test_add" time="0.001"><failure message="assert 3 == 4&#10; +  where 3 = add(1, 2)">def test_add():
+&gt;       assert add(1, 2) == 4
+E       assert 3 == 4
+E        +  where 3 = add(1, 2)
+
+tests\test_calc.py:7: AssertionError</failure></testcase><testcase classname="tests.test_calc" name="test_divide_zero" time="0.000"><failure message="ValueError: cannot divide 3 by zero">def test_divide_zero():
+&gt;       assert divide(3, 0) == 0
+               ^^^^^^^^^^^^
+
+tests\test_calc.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+a = 3, b = 0
+
+    def divide(a, b):
+        if b == 0:
+&gt;           raise ValueError(f"cannot divide {a} by zero")
+E           ValueError: cannot divide 3 by zero
+
+app\calc.py:7: ValueError</failure></testcase><testcase classname="tests.test_calc.TestThing" name="test_method" time="0.000"><failure message="ValueError: cannot divide 10 by zero">self = &lt;tests.test_calc.TestThing object at 0x0000015587FF9F90&gt;
+
+    def test_method(self):
+&gt;       assert divide(10, 0)
+               ^^^^^^^^^^^^^
+
+tests\test_calc.py:16: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+a = 10, b = 0
+
+    def divide(a, b):
+        if b == 0:
+&gt;           raise ValueError(f"cannot divide {a} by zero")
+E           ValueError: cannot divide 10 by zero
+
+app\calc.py:7: ValueError</failure></testcase><testcase classname="tests.test_calc" name="test_uses_fixture" time="0.000"><error message="failed on setup with &quot;RuntimeError: db not reachable at 10.0.0.5:5432&quot;">@pytest.fixture
+    def broken():
+&gt;       raise RuntimeError("db not reachable at 10.0.0.5:5432")
+E       RuntimeError: db not reachable at 10.0.0.5:5432
+
+tests\test_calc.py:21: RuntimeError</error></testcase><testcase classname="tests.test_calc" name="test_ok" time="0.000" /></testsuite></testsuites>
