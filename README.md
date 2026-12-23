@@ -53,6 +53,7 @@ flowchart LR
     R -- observation --> A
     A <--> LLM[LLMProvider<br/>Gemini / FakeLLM]
     A -. no key or LLM error .-> H[Rule-based heuristics]
+    H -. hybrid: category when confident .-> V
     A --> V[(Verdict JSON<br/>root cause, category,<br/>confidence, fix)]
     H --> V
     V --> O1[CLI: text / markdown / json]
@@ -64,7 +65,7 @@ flowchart LR
 |---|---|
 | [`parsers/`](src/ci_failure_agent/parsers) | JUnit XML and CI log parsing; extracts test id, error type, message, stack trace, failing file and line (deepest *project* frame, skipping stdlib and site-packages). Strips timestamps and ANSI codes, including the `#x1B[` escapes pytest writes into XML. |
 | [`clustering.py`](src/ci_failure_agent/clustering.py) | Normalizes paths, numbers, hex addresses, UUIDs, timestamps and IPs; buckets identical fingerprints; merges buckets with average-linkage clustering over TF-IDF cosine, project-frame overlap and error-type match. |
-| [`agent/`](src/ci_failure_agent/agent) | Provider-agnostic JSON tool loop with a step budget, recovery from invalid JSON or categories, a sandboxed read-only toolset, and a heuristic fallback. |
+| [`agent/`](src/ci_failure_agent/agent) | Provider-agnostic JSON tool loop with a step budget, a sandboxed read-only toolset, recovery from invalid JSON or categories, and an **answer gate**: a final answer is rejected until the agent has called `git_diff` and read every changed dependency file (requirements, pyproject, lock files, vendored packages). In **hybrid** mode (the default), the rules' category wins when they are confident (≥ 0.5); the root cause and fix always come from the LLM. |
 | [`llm/`](src/ci_failure_agent/llm) | `LLMProvider` protocol, Gemini implementation (`google-genai`, JSON mode, retries), and `FakeLLM` for tests. |
 | [`mcp_server.py`](src/ci_failure_agent/mcp_server.py) | MCP tools: `parse_ci_failures`, `cluster_ci_failures`, `analyze_ci_failures`. |
 | [`github.py`](src/ci_failure_agent/github.py), [`action.yml`](action.yml) | Posts or updates a single PR comment, found by a hidden marker. |
@@ -83,6 +84,10 @@ chat model can drive it and tests can script it exactly:
 ```
 (The JSON above shows the format. Real outputs come from `cfa analyze --format json`.)
 
+If the model answers before calling `git_diff`, or before reading a changed dependency
+file, the reply is rejected with the exact calls it still owes. If it keeps refusing, or
+runs out of tool budget, the agent runs those checks itself and then asks for the answer.
+
 ## Quickstart
 
 ```bash
@@ -95,7 +100,9 @@ cp .env.example .env                                     # add GEMINI_API_KEY (n
 ```bash
 cfa parse   reports/junit.xml                 # just the failures
 cfa cluster reports/ ci.log                   # "N failures -> K root causes"
-cfa analyze reports/junit.xml --repo .        # LLM agent verdict per cluster
+cfa analyze reports/junit.xml --repo .        # hybrid: rule category when confident + LLM fix
+cfa analyze ... --mode llm                    # LLM decides everything
+cfa analyze ... --mode rules                  # no LLM (same as --no-llm)
 cfa analyze reports/junit.xml --repo . --no-llm --format markdown -o triage.md
 cfa analyze ... --format json -v              # machine-readable, prints tool calls
 ```
@@ -157,7 +164,7 @@ claude mcp add ci-failure-agent -- cfa-mcp
 |---|---|
 | `parse_ci_failures(paths?, text?)` | Structured failures from report files, directories or pasted log text. |
 | `cluster_ci_failures(paths?, text?, threshold)` | Root-cause groups plus the "N failures -> K root causes" summary. |
-| `analyze_ci_failures(paths?, text?, repo, use_llm, max_clusters, max_steps, output)` | Full verdicts as JSON, or a ready-to-post Markdown report. |
+| `analyze_ci_failures(paths?, text?, repo, use_llm, max_clusters, max_steps, output, mode)` | Full verdicts as JSON, or a ready-to-post Markdown report. |
 
 The calling agent can use the cheap tools (parse, cluster) and do the reasoning itself,
 or delegate the investigation with `analyze_ci_failures`. Works with `mcp` 2.x
@@ -192,7 +199,7 @@ jobs:
 
 The composite action can also run inside an existing job:
 `uses: Sujud1/ci-failure-agent@main` with `reports`, `repo-path`, `dry-run`,
-`gemini-api-key` and `max-clusters` (see [`action.yml`](action.yml)). The report
+`gemini-api-key`, `mode` (default `hybrid`) and `max-clusters` (see [`action.yml`](action.yml)). The report
 always goes to the job summary. With `dry-run: false` on a pull request, it creates one
 comment and updates that same comment on later runs instead of adding new ones.
 [`action-selftest.yml`](.github/workflows/action-selftest.yml) exercises the action on
@@ -214,16 +221,21 @@ Each scenario runs the project's real test suite. Ground truth comes from runnin
 bug in isolation. The changes are committed with a neutral message, so the agent can
 `git diff` but gets no hint from history.
 
-| Metric | Rule-based (no LLM) | LLM agent (`gemini-3.5-flash-lite`) |
-|---|---|---|
-| Clustering pairwise F1 | **0.88** | same clustering ¹ |
-| Clustering ARI | 0.75 | same clustering ¹ |
-| Cluster purity (no merged causes) | **1.00** | same clustering ¹ |
-| Root-cause count exact | 70% | same clustering ¹ |
-| Category accuracy | **86%** (12/14) | 57% (8/14) ² |
-| Fix usefulness (rubric 0–1) | 0.64 | **0.86** ² |
-| Avg tool calls / cluster | 0 | 1.7 |
-| Verdicts that fell back to rules | — | 4/14 ³ |
+> **LLM results pending.** The LLM-only and hybrid columns will be filled after a fresh
+> run of the current agent (answer gate + Gemini fixes) on `gemini-3.5-flash-lite`.
+> The rule-based column is current.
+
+| Metric | Rule-based (no LLM) | LLM-only | Hybrid (default) ⁴ |
+|---|---|---|---|
+| Clustering pairwise F1 | **0.88** | same clustering ¹ | same clustering ¹ |
+| Clustering ARI | 0.75 | same clustering ¹ | same clustering ¹ |
+| Cluster purity (no merged causes) | **1.00** | same clustering ¹ | same clustering ¹ |
+| Root-cause count exact | 70% | same clustering ¹ | same clustering ¹ |
+| Category accuracy | 86% (12/14) | pending | pending |
+| Fix usefulness (rubric 0–1) | 0.64 | pending | pending |
+| Avg tool calls / cluster | 0 | pending | = LLM-only |
+| Verdicts that fell back to rules | — | pending ² | = LLM-only |
+| Gemini API requests | 0 | pending ³ | 0 |
 
 <details><summary>Per-scenario results (rule-based)</summary>
 
@@ -243,23 +255,27 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 </details>
 
 ¹ Clustering runs before the agent and doesn't use the LLM.
-² Counted over all 14 bugs, including the 4 fallbacks. Over the 10 verdicts that
-Gemini actually produced: category 50% (5/10), fix usefulness 0.90.
-³ Gemini returned 503 "high demand" errors or empty responses after 5 retries; the agent
-then used the rule-based verdict. Reproduce with
-`python eval/run_eval.py --mode llm --delay 4`; full output is in
-[`eval/results/llm.md`](eval/results/llm.md) and `llm.json`.
+² The LLM-only run retries any cluster whose verdict fell back to rules (503s, empty
+replies) and refuses to produce hybrid results unless all 14 verdicts are real LLM
+answers.
+³ The free tier allows 500 requests per day per model. The run has a hard budget
+(`--budget 450`), and errors that retrying can't fix (exhausted daily quota, retired
+model, bad key) stop it instead of being retried.
+⁴ **Hybrid is computed from the LLM-only run, not a second Gemini run.** Both modes send
+exactly the same prompts and tool calls; hybrid only post-processes each LLM verdict,
+taking the rules' category when they are ≥ 0.5 confident. The LLM-only run saves every
+LLM verdict next to the rule verdict, and `python eval/run_eval.py --mode hybrid` merges
+them with the same `merge_verdicts()` the agent uses. That makes the comparison exact
+(identical LLM answers, no sampling noise between columns) and costs no extra quota.
+`--mode hybrid --live` runs it against Gemini instead.
 
-**Rule-based vs LLM.** The two are good at different things. The LLM agent writes far
-more useful fixes (0.90 vs 0.64 on the verdicts it produced). It names the exact line and
-change, e.g. "in `client.py` change `timeout=5` to `timeout_s=5`", where the rules give
-generic advice. But it labels categories worse (57% vs 86%). It treated the dependency
-upgrade as a `code_bug` because it fixed the call site after one tool call, without
-looking at the `requirements.txt` bump. It called the sleep-based worker tests `test_bug`
-rather than `flaky`, a defensible but wrong label. Its one confident miss was the wrong
-test expectation, where it proposed "fixing" correct code. Neither approach detects a
-test bug yet. The obvious next steps are using both together (rule category plus LLM
-fix) and requiring a `git_diff` call before the agent may answer.
+Reproduce: `python eval/run_eval.py --mode llm --delay 4`, then
+`python eval/run_eval.py --mode hybrid`. Outputs go to `eval/results/{llm,hybrid}.{md,json}`.
+
+An earlier LLM-only run (22 Dec 2026), made before the answer gate and the Gemini
+fixes, scored 57% category accuracy and 0.86 fix usefulness. Four of its 14 verdicts
+were rule-based fallbacks, and it skipped `git_diff` on the dependency bug. That run
+motivated the answer gate and hybrid mode. Its results are in the git history.
 
 **Reading the numbers.**
 
@@ -270,8 +286,8 @@ fix) and requiring a `git_diff` call before the agent may answer.
   mistake: you read one extra explanation instead of missing a cause.
 - **Category errors:** the rule-based baseline gets environment, dependency, flaky and
   code-bug cases right, but it cannot tell a wrong test from wrong code. That needs the
-  git diff showing that only the test file changed. The agent can call `git_diff`, but
-  in this run it didn't use it to catch the test bug (see above).
+  git diff showing that only the test file changed, which the answer gate now makes
+  the agent read.
 - **Fix usefulness:** scored on the suggested fix only, never the echoed error message.
   Generic advice like "inspect the logic at tests/x.py:5" earns 0.5.
 
