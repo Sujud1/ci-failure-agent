@@ -1,7 +1,8 @@
 # Benchmark
 
-A small labeled benchmark built by **injecting known bugs into sample projects** and
-running their real test suites.
+A small labeled benchmark I built myself for this project, by **injecting known bugs into
+sample projects** and running their real test suites. It is not an established dataset:
+10 scenarios, 14 bugs, 38 failing tests, 17 analyzed clusters.
 
 | Bug id | Project | Type | Category | What changes |
 |---|---|---|---|---|
@@ -52,9 +53,12 @@ Results are written to `eval/results/<mode>.{md,json}`.
   only replaces the LLM's category with the rules' when the rules are ≥ 0.5 confident.
   The LLM-only run stores each LLM verdict with the rule verdict, and `--mode hybrid`
   merges them (`--live` calls Gemini instead).
+- **17 clusters, 14 scored.** Over-splitting yields 3 more clusters than bugs. Metrics
+  are scored per bug, on the cluster holding most of its failures, but every one of the
+  17 cluster verdicts is recorded (`cluster_verdicts` in the JSON) and checked.
 - **Fallbacks are retried.** A cluster whose verdict fell back to rules (503s, empty
-  replies) is re-run up to `--retries` times. Hybrid refuses to derive from a run that
-  still has fallbacks.
+  replies) is re-run up to `--retries` times. The LLM run exits non-zero and hybrid refuses
+  to derive if *any* of the 17 clusters, scored or not, still has a fallback.
 - **Quota.** `--budget` (default 450) caps the real API requests, retries included,
   under the 500/day free tier. Errors that can't be fixed by retrying (daily quota
   exhausted, retired model, bad key) stop the run.

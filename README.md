@@ -207,8 +207,10 @@ every change, using a project with injected bugs.
 
 ## Evaluation
 
-The [benchmark](eval/README.md) injects **7 bug types** into 3 small sample projects,
-across 10 scenarios with 1–3 simultaneous bugs each (14 bug instances, 38 failing tests):
+This is a **small benchmark I built myself** for this project, not an established
+dataset. The [benchmark](eval/README.md) injects **7 bug types** into 3 small sample
+projects, across 10 scenarios with 1–3 simultaneous bugs each (14 bug instances, 38
+failing tests):
 
 - wrong logic
 - broken import
@@ -225,6 +227,18 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 > run of the current agent (answer gate + Gemini fixes) on `gemini-3.5-flash-lite`.
 > The rule-based column is current.
 
+**What the numbers are based on:**
+
+- **Clustering metrics** (F1, ARI, purity, count exact): averaged over the **10
+  scenarios**, covering 38 failing tests.
+- **Clusters:** clustering produces **17** of them. That's 3 more than the 14 bugs,
+  because of over-splitting: inventory-logic and tasks-flaky each split 1 bug into 2
+  clusters, and tasks-flaky+test-bug splits 2 bugs into 3. The agent analyzes all 17.
+- **Category accuracy and fix usefulness:** scored per bug, over the **14 bugs**. Each
+  bug is scored on the verdict of the cluster holding most of its failures, so 14 of the
+  17 verdicts are scored. One bug is worth about 7 percentage points, so small
+  differences between columns are within noise.
+
 | Metric | Rule-based (no LLM) | LLM-only | Hybrid (default) ⁴ |
 |---|---|---|---|
 | Clustering pairwise F1 | **0.88** | same clustering ¹ | same clustering ¹ |
@@ -234,7 +248,7 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 | Category accuracy | 86% (12/14) | pending | pending |
 | Fix usefulness (rubric 0–1) | 0.64 | pending | pending |
 | Avg tool calls / cluster | 0 | pending | = LLM-only |
-| Verdicts that fell back to rules | — | pending ² | = LLM-only |
+| Cluster verdicts that fell back to rules (of all 17) | — | pending ² | = LLM-only |
 | Gemini API requests | 0 | pending ³ | 0 |
 
 <details><summary>Per-scenario results (rule-based)</summary>
@@ -256,8 +270,8 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 
 ¹ Clustering runs before the agent and doesn't use the LLM.
 ² The LLM-only run retries any cluster whose verdict fell back to rules (503s, empty
-replies) and refuses to produce hybrid results unless all 14 verdicts are real LLM
-answers.
+replies). It checks **all 17 analyzed clusters**, including the 3 that aren't scored, and
+refuses to produce hybrid results unless every one of them is a real LLM answer.
 ³ The free tier allows 500 requests per day per model. The run has a hard budget
 (`--budget 450`), and errors that retrying can't fix (exhausted daily quota, retired
 model, bad key) stop it instead of being retried.
@@ -322,9 +336,11 @@ tests/                  one test module per source module + fixtures/ (real pyte
   natural next step.
 - **No run history.** "Flaky" is inferred from the code and the error (sleeps, timeouts,
   races), not from pass/fail history across reruns, which would be a much stronger signal.
-- **Small benchmark.** 14 hand-built bug instances in toy projects. The bugs are
-  realistic, but the projects are small and the fix rubric is keyword-based. Treat the
-  numbers as a regression check, not a leaderboard.
+- **Small, self-built benchmark.** I built it myself: 10 scenarios, 14 injected bugs and
+  17 analyzed clusters, in three toy projects. The bugs are realistic, but the projects
+  are small, I wrote the ground truth, and the fix rubric is keyword-based. One bug moves
+  category accuracy by about 7 points. Treat the numbers as a regression check, not a
+  leaderboard.
 - **LLM caveats.** Verdicts can be wrong but confident. Confidence is self-reported, not
   calibrated. The agent only reads code (tools are read-only and sandboxed to the repo
   root) and never runs anything. It sends code snippets and logs to the LLM provider, so
