@@ -20,10 +20,37 @@
     "avg_tool_calls": 0,
     "fallbacks": 0,
     "category_from_rules": 0,
-    "retries": 0
+    "retries": 0,
+    "clusters_analyzed": 17,
+    "clusters_scored": 14,
+    "cluster_fallbacks": 0
   },
   "scenarios": [
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "inv_wrong_logic"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 2,
+          "size": 1,
+          "scored_for": [],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "inventory-logic",
       "bugs": [
         "inv_wrong_logic"
@@ -56,6 +83,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -70,6 +98,20 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "inv_broken_import"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "inventory-import",
       "bugs": [
         "inv_broken_import"
@@ -100,6 +142,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.6,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -114,6 +157,32 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "inv_wrong_logic"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 2,
+          "size": 2,
+          "scored_for": [
+            "inv_broken_import"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "inventory-logic+import",
       "bugs": [
         "inv_wrong_logic",
@@ -147,6 +216,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -166,6 +236,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.6,
+          "cluster_id": 2,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -180,6 +251,20 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "wx_missing_env"
+          ],
+          "mode": "heuristic",
+          "category": "environment",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "weather-env",
       "bugs": [
         "wx_missing_env"
@@ -210,6 +295,7 @@
           "category_correct": true,
           "fix_score": 1.0,
           "confidence": 0.7,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -224,6 +310,20 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 4,
+          "scored_for": [
+            "wx_dependency"
+          ],
+          "mode": "heuristic",
+          "category": "dependency",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "weather-dependency",
       "bugs": [
         "wx_dependency"
@@ -254,6 +354,7 @@
           "category_correct": true,
           "fix_score": 1.0,
           "confidence": 0.45,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -268,6 +369,20 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "wx_units_logic"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "weather-units",
       "bugs": [
         "wx_units_logic"
@@ -298,6 +413,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -312,6 +428,44 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "wx_missing_env"
+          ],
+          "mode": "heuristic",
+          "category": "environment",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 2,
+          "size": 3,
+          "scored_for": [
+            "wx_dependency"
+          ],
+          "mode": "heuristic",
+          "category": "dependency",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 3,
+          "size": 2,
+          "scored_for": [
+            "wx_units_logic"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "weather-env+dep+units",
       "bugs": [
         "wx_missing_env",
@@ -348,6 +502,7 @@
           "category_correct": true,
           "fix_score": 1.0,
           "confidence": 0.7,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -367,6 +522,7 @@
           "category_correct": true,
           "fix_score": 1.0,
           "confidence": 0.45,
+          "cluster_id": 2,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -386,6 +542,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 3,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -400,6 +557,30 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_flaky"
+          ],
+          "mode": "heuristic",
+          "category": "flaky",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 2,
+          "size": 1,
+          "scored_for": [],
+          "mode": "heuristic",
+          "category": "flaky",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "tasks-flaky",
       "bugs": [
         "tasks_flaky"
@@ -432,6 +613,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.5,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -446,6 +628,20 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_test_bug"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "tasks-test-bug",
       "bugs": [
         "tasks_test_bug"
@@ -476,6 +672,7 @@
           "category_correct": false,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -490,6 +687,42 @@
       ]
     },
     {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_flaky"
+          ],
+          "mode": "heuristic",
+          "category": "flaky",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 2,
+          "size": 2,
+          "scored_for": [
+            "tasks_test_bug"
+          ],
+          "mode": "heuristic",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        },
+        {
+          "cluster_id": 3,
+          "size": 1,
+          "scored_for": [],
+          "mode": "heuristic",
+          "category": "flaky",
+          "error": null,
+          "retries": 0,
+          "tools": []
+        }
+      ],
       "scenario": "tasks-flaky+test-bug",
       "bugs": [
         "tasks_flaky",
@@ -525,6 +758,7 @@
           "category_correct": true,
           "fix_score": 0.5,
           "confidence": 0.5,
+          "cluster_id": 1,
           "mode": "heuristic",
           "error": null,
           "retries": 0,
@@ -544,6 +778,7 @@
           "category_correct": false,
           "fix_score": 0.5,
           "confidence": 0.4,
+          "cluster_id": 2,
           "mode": "heuristic",
           "error": null,
           "retries": 0,

@@ -225,6 +225,7 @@ def run_scenario(
         per_bug.append(
             {
                 **record,
+                "cluster_id": cid,
                 "mode": a.mode,
                 "error": a.error,
                 "retries": retried[cid],
@@ -237,8 +238,28 @@ def run_scenario(
                 "suggested_fix": v.suggested_fix,
             }
         )
+    # every analyzed cluster, scored or not: extra clusters from over-splitting are
+    # analyzed by the agent too, and a rule-based fallback there must not go unnoticed
+    scored = {}
+    for b in per_bug:
+        if b.get("detected"):
+            scored.setdefault(b["cluster_id"], []).append(b["bug"])
+    cluster_verdicts = [
+        {
+            "cluster_id": c.id,
+            "size": c.size,
+            "scored_for": scored.get(c.id, []),
+            "mode": analyses[c.id].mode,
+            "category": analyses[c.id].verdict.category.value,
+            "error": analyses[c.id].error,
+            "retries": retried[c.id],
+            "tools": [st.tool for st in analyses[c.id].steps],
+        }
+        for c in clusters
+    ]
     pw = pairwise_scores(truth, pred)
     return {
+        "cluster_verdicts": cluster_verdicts,
         "scenario": scenario.id,
         "bugs": list(scenario.bugs),
         "failures": len(failures),
@@ -321,7 +342,16 @@ def summarize(results: list[dict]) -> dict:
         "category_from_rules": sum(
             b["mode"] == "hybrid" and b.get("category_source") == "rules" for b in bugs
         ),
-        "retries": sum(b.get("retries", 0) for b in bugs),
+        "retries": sum(cv["retries"] for r in results for cv in r.get("cluster_verdicts", [])),
+        "clusters_analyzed": sum(len(r.get("cluster_verdicts", [])) for r in results),
+        "clusters_scored": sum(
+            bool(cv["scored_for"]) for r in results for cv in r.get("cluster_verdicts", [])
+        ),
+        "cluster_fallbacks": sum(
+            cv["mode"] == "heuristic-fallback"
+            for r in results
+            for cv in r.get("cluster_verdicts", [])
+        ),
     }
 
 
@@ -329,7 +359,9 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
     out = [
         f"## Mode: `{mode}`",
         "",
-        f"{s['scenarios']} scenarios, {s['bugs']} injected bugs, {s['failures']} failing tests.",
+        f"{s['scenarios']} scenarios, {s['bugs']} injected bugs, {s['failures']} failing tests, "
+        f"{s['clusters_analyzed']} clusters analyzed "
+        f"({s['clusters_scored']} scored against a bug).",
         "",
         "| Metric | Value |",
         "|---|---|",
@@ -340,7 +372,8 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
         f"| Category accuracy | {s['category_accuracy']:.0%} |",
         f"| Fix usefulness (rubric 0-1) | {s['fix_usefulness']:.2f} |",
         f"| Avg tool calls / cluster | {s['avg_tool_calls']:.1f} |",
-        f"| Rule-based fallbacks | {s['fallbacks']} / {s['bugs']} |",
+        f"| Rule-based fallbacks (all analyzed clusters) | "
+        f"{s['cluster_fallbacks']} / {s['clusters_analyzed']} |",
         f"| Hybrid: category taken from rules | {s['category_from_rules']} / {s['bugs']} |",
         f"| Cluster re-runs after transient LLM errors | {s['retries']} |",
         "",
@@ -381,8 +414,12 @@ def write_derived_hybrid(source: Path) -> int:
         print(f"{source} not found: run --mode llm first", file=sys.stderr)
         return 2
     llm_doc = json.loads(source.read_text(encoding="utf-8"))
-    if llm_doc["summary"].get("fallbacks"):
-        print(f"{source} contains rule-based fallbacks; rerun --mode llm", file=sys.stderr)
+    summary = llm_doc["summary"]
+    if "cluster_fallbacks" not in summary or summary["cluster_fallbacks"] or summary["fallbacks"]:
+        print(
+            f"{source}: not every analyzed cluster has a real LLM verdict; rerun --mode llm",
+            file=sys.stderr,
+        )
         return 1
     derived = derive_hybrid(llm_doc)
     base = llm_doc["mode"].split("(", 1)[-1].rstrip(")")
@@ -448,10 +485,18 @@ def main(argv=None) -> int:
         )
     extra = {"llm_calls": llm.calls, "api_requests": llm.requests} if llm is not None else {}
     s = write_results(args.mode, mode_name, results, extra)
-    if llm is not None and s["fallbacks"]:
-        errors = {b["error"] for r in results for b in r["per_bug"] if b.get("error")}
-        print(f"WARNING: {s['fallbacks']} verdict(s) fell back to rules: {errors}", file=sys.stderr)
-        return 1  # results are written, but they are not all real LLM verdicts
+    if llm is not None:
+        not_llm = [
+            (r["scenario"], cv["cluster_id"], cv["mode"], cv["error"])
+            for r in results
+            for cv in r["cluster_verdicts"]
+            if cv["mode"] != args.mode
+        ]
+        if not_llm:
+            print(f"WARNING: {len(not_llm)} of {s['clusters_analyzed']} cluster verdicts are not "
+                  f"real {args.mode} answers: {not_llm}", file=sys.stderr)  # fmt: skip
+            return 1  # results are written, but they are not all real LLM verdicts
+        print(f"all {s['clusters_analyzed']} cluster verdicts are real {args.mode} answers")
     return 0
 
 

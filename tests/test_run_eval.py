@@ -33,7 +33,7 @@ def _doc():
     ]
     return {
         "mode": "llm (m)",
-        "summary": {"fallbacks": 0},
+        "summary": {"fallbacks": 0, "cluster_fallbacks": 0},
         "scenarios": [{**sc, "per_bug": per_bug}],
     }
 
@@ -58,9 +58,14 @@ def test_derive_hybrid_rejects_missing_verdicts():
 def test_write_derived_hybrid_refuses_fallbacks(tmp_path):
     import json
 
-    doc = _doc()
-    doc["summary"]["fallbacks"] = 1
     src = tmp_path / "llm.json"
+    for key in ("fallbacks", "cluster_fallbacks"):  # scored bug, or any analyzed cluster
+        doc = _doc()
+        doc["summary"][key] = 1
+        src.write_text(json.dumps(doc))
+        assert run_eval.write_derived_hybrid(src) == 1, key
+    doc = _doc()
+    del doc["summary"]["cluster_fallbacks"]  # old format without per-cluster checks
     src.write_text(json.dumps(doc))
     assert run_eval.write_derived_hybrid(src) == 1
     assert run_eval.write_derived_hybrid(tmp_path / "missing.json") == 2
@@ -86,7 +91,33 @@ def test_llm_run_saves_verdicts_and_hybrid_derives(monkeypatch, tmp_path):
     assert b["mode"] == "llm" and b["predicted_category"] == "code_bug"
     assert b["rule_verdict"]["category"] == "environment"
     assert b["tools"][0] == "git_diff"  # the answer gate ran the diff first
+    (cv,) = r["cluster_verdicts"]
+    assert cv["mode"] == "llm" and cv["scored_for"] == ["wx_missing_env"]
     doc = {"mode": "llm (fake)", "summary": {"fallbacks": 0}, "scenarios": [r]}
     (h,) = run_eval.derive_hybrid(doc)["scenarios"][0]["per_bug"]
     assert (h["predicted_category"], h["category_source"]) == ("environment", "rules")
     assert h["category_correct"] and h["fix_score"] == b["fix_score"]
+
+
+def test_unscored_cluster_fallback_is_counted(monkeypatch, tmp_path):
+    """tasks-flaky splits 1 bug into 2 clusters: a fallback in the unscored one must count."""
+    monkeypatch.setattr(run_eval, "WORK", tmp_path / "work")
+    sc = next(s for s in run_eval.SCENARIOS if s.id == "tasks-flaky")
+    final = {"final": {"root_cause": "x", "category": "flaky", "confidence": 0.9,
+                       "suggested_fix": "use job.wait()"}}  # fmt: skip
+    seen = []
+
+    def responder(msgs):
+        # the first cluster gets real answers; the second only ever gets garbage
+        key = msgs[1].content
+        if key not in seen:
+            seen.append(key)
+        return final if seen.index(key) == 0 else "not json"
+
+    llm = run_eval.Throttled(FakeLLM(responder=responder), delay=0)
+    r = run_eval.run_scenario(sc, llm, max_steps=3, agent_mode="llm")
+    assert sorted(cv["mode"] for cv in r["cluster_verdicts"]) == ["heuristic-fallback", "llm"]
+    s = run_eval.summarize([r])
+    assert s["clusters_analyzed"] == 2 and s["clusters_scored"] == 1
+    assert s["cluster_fallbacks"] == 1
+    assert s["fallbacks"] == (r["per_bug"][0]["mode"] == "heuristic-fallback")

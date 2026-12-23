@@ -1,6 +1,6 @@
 ## Mode: `heuristic (no LLM)`
 
-10 scenarios, 14 injected bugs, 38 failing tests.
+10 scenarios, 14 injected bugs, 38 failing tests, 17 clusters analyzed (14 scored against a bug).
 
 | Metric | Value |
 |---|---|
@@ -11,7 +11,7 @@
 | Category accuracy | 86% |
 | Fix usefulness (rubric 0-1) | 0.64 |
 | Avg tool calls / cluster | 0.0 |
-| Rule-based fallbacks | 0 / 14 |
+| Rule-based fallbacks (all analyzed clusters) | 0 / 17 |
 | Hybrid: category taken from rules | 0 / 14 |
 | Cluster re-runs after transient LLM errors | 0 |
 
