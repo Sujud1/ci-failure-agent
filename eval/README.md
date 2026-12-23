@@ -43,6 +43,18 @@ third-party package in stack traces.
 ```bash
 python eval/run_eval.py --mode heuristic          # rule-based baseline, no API key needed
 python eval/run_eval.py --mode llm --delay 4      # Gemini agent; GEMINI_API_KEY in .env
+python eval/run_eval.py --mode hybrid             # derived from results/llm.json, no API calls
 ```
 
 Results are written to `eval/results/<mode>.{md,json}`.
+
+- **Hybrid is derived, not re-run.** LLM-only and hybrid send identical prompts; hybrid
+  only replaces the LLM's category with the rules' when the rules are ≥ 0.5 confident.
+  The LLM-only run stores each LLM verdict with the rule verdict, and `--mode hybrid`
+  merges them (`--live` calls Gemini instead).
+- **Fallbacks are retried.** A cluster whose verdict fell back to rules (503s, empty
+  replies) is re-run up to `--retries` times. Hybrid refuses to derive from a run that
+  still has fallbacks.
+- **Quota.** `--budget` (default 450) caps the real API requests, retries included,
+  under the 500/day free tier. Errors that can't be fixed by retrying (daily quota
+  exhausted, retired model, bad key) stop the run.

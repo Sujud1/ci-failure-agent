@@ -1,0 +1,92 @@
+"""Tests for the benchmark runner's LLM bookkeeping (eval/run_eval.py)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
+import run_eval  # noqa: E402
+
+from ci_failure_agent.llm import FakeLLM, LLMFatalError  # noqa: E402
+
+
+def _bug(bug, llm_cat, rule_cat, rule_conf, fix):
+    v = lambda cat, conf, f: {  # noqa: E731
+        "root_cause": "rc", "category": cat, "confidence": conf, "suggested_fix": f,
+        "evidence": [], "files": [],
+    }  # fmt: skip
+    return {
+        "bug": bug, "detected": True, "mode": "llm",
+        "llm_verdict": v(llm_cat, 0.9, fix), "rule_verdict": v(rule_cat, rule_conf, "rule fix"),
+    }  # fmt: skip
+
+
+def _doc():
+    sc = {"scenario": "s", "bugs": ["wx_dependency", "tasks_test_bug"], "failures": 4,
+          "clusters": 2, "pairwise": {"f1": 1.0}, "ari": 1.0, "purity": 1.0,
+          "count_exact": True}  # fmt: skip
+    per_bug = [
+        # confident rule (0.45 < 0.5 is NOT confident) -> LLM category kept
+        _bug("wx_dependency", "code_bug", "dependency", 0.45, "use timeout_s in client.py"),
+        _bug("tasks_test_bug", "code_bug", "test_bug", 0.6, "update the test expectation"),
+    ]
+    return {
+        "mode": "llm (m)",
+        "summary": {"fallbacks": 0},
+        "scenarios": [{**sc, "per_bug": per_bug}],
+    }
+
+
+def test_derive_hybrid_uses_saved_verdicts():
+    out = run_eval.derive_hybrid(_doc())
+    dep, tb = out["scenarios"][0]["per_bug"]
+    assert (dep["predicted_category"], dep["category_source"]) == ("code_bug", "llm")
+    assert not dep["category_correct"]
+    assert (tb["predicted_category"], tb["category_source"]) == ("test_bug", "rules")
+    assert tb["category_correct"] and tb["suggested_fix"] == "update the test expectation"
+    assert dep["fix_score"] == 1.0  # LLM fix kept: mentions client.py and timeout_s
+
+
+def test_derive_hybrid_rejects_missing_verdicts():
+    doc = _doc()
+    del doc["scenarios"][0]["per_bug"][0]["llm_verdict"]
+    with pytest.raises(SystemExit):
+        run_eval.derive_hybrid(doc)
+
+
+def test_write_derived_hybrid_refuses_fallbacks(tmp_path):
+    import json
+
+    doc = _doc()
+    doc["summary"]["fallbacks"] = 1
+    src = tmp_path / "llm.json"
+    src.write_text(json.dumps(doc))
+    assert run_eval.write_derived_hybrid(src) == 1
+    assert run_eval.write_derived_hybrid(tmp_path / "missing.json") == 2
+
+
+def test_throttled_enforces_budget():
+    t = run_eval.Throttled(FakeLLM(["a", "b", "c"]), delay=0, budget=2)
+    assert t.complete([]) == "a" and t.complete([]) == "b"
+    with pytest.raises(LLMFatalError, match="budget"):
+        t.complete([])
+    assert t.requests == 2
+
+
+def test_llm_run_saves_verdicts_and_hybrid_derives(monkeypatch, tmp_path):
+    """End to end on a real scenario with a fake LLM: saved verdicts -> derived hybrid."""
+    monkeypatch.setattr(run_eval, "WORK", tmp_path / "work")
+    sc = next(s for s in run_eval.SCENARIOS if s.id == "weather-env")
+    final = {"final": {"root_cause": "x", "category": "code_bug", "confidence": 0.9,
+                       "suggested_fix": "export WEATHER_API_KEY in the CI env"}}  # fmt: skip
+    llm = run_eval.Throttled(FakeLLM(responder=lambda m: final), delay=0)
+    r = run_eval.run_scenario(sc, llm, max_steps=4, agent_mode="llm")
+    (b,) = r["per_bug"]
+    assert b["mode"] == "llm" and b["predicted_category"] == "code_bug"
+    assert b["rule_verdict"]["category"] == "environment"
+    assert b["tools"][0] == "git_diff"  # the answer gate ran the diff first
+    doc = {"mode": "llm (fake)", "summary": {"fallbacks": 0}, "scenarios": [r]}
+    (h,) = run_eval.derive_hybrid(doc)["scenarios"][0]["per_bug"]
+    assert (h["predicted_category"], h["category_source"]) == ("environment", "rules")
+    assert h["category_correct"] and h["fix_score"] == b["fix_score"]

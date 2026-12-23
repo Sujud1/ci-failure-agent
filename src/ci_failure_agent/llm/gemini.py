@@ -67,6 +67,7 @@ class GeminiProvider:
                 ) from e
             client = genai.Client(api_key=api_key, http_options={"timeout": int(timeout_s * 1000)})
         self._client = client
+        self.requests = 0  # API requests sent, retries included (for quota budgeting)
 
     def complete(self, messages: list[Message], *, json_mode: bool = False) -> str:
         system = "\n\n".join(m.content for m in messages if m.role == "system") or None
@@ -84,6 +85,7 @@ class GeminiProvider:
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             try:
+                self.requests += 1
                 resp = self._client.models.generate_content(
                     model=self.model, contents=contents, config=config
                 )

@@ -6,7 +6,8 @@ analyze with ci-failure-agent. Ground truth for each failing test comes from
 running every bug in isolation.
 
     python eval/run_eval.py --mode heuristic
-    python eval/run_eval.py --mode llm --delay 4      # needs GEMINI_API_KEY in .env
+    python eval/run_eval.py --mode llm --delay 4      # LLM only; needs GEMINI_API_KEY in .env
+    python eval/run_eval.py --mode hybrid             # derived from llm.json: no LLM calls
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ sys.path.insert(0, str(HERE.parent / "src"))
 
 from bugs import BASE_ENV, BUGS, SCENARIOS, Bug, Scenario  # noqa: E402
 
-from ci_failure_agent.agent import RepoTools, TriageAgent  # noqa: E402
+from ci_failure_agent.agent import RepoTools, TriageAgent, heuristic_verdict  # noqa: E402
+from ci_failure_agent.agent.agent import DEFAULT_RULE_THRESHOLD, merge_verdicts  # noqa: E402
 from ci_failure_agent.clustering import cluster_failures, normalize_text  # noqa: E402
 from ci_failure_agent.config import load_settings  # noqa: E402
 from ci_failure_agent.evaluation import (  # noqa: E402
@@ -37,8 +39,8 @@ from ci_failure_agent.evaluation import (  # noqa: E402
     pairwise_scores,
     purity,
 )
-from ci_failure_agent.llm import get_provider  # noqa: E402
-from ci_failure_agent.models import Failure  # noqa: E402
+from ci_failure_agent.llm import LLMFatalError, get_provider  # noqa: E402
+from ci_failure_agent.models import Failure, Verdict  # noqa: E402
 from ci_failure_agent.parsers import parse_junit  # noqa: E402
 
 WORK = HERE / ".work"
@@ -138,13 +140,21 @@ def label_for(f: Failure, labels: dict[str, list[tuple[str, str]]]) -> str | Non
 
 
 class Throttled:
-    """Wrap a provider to space out calls (free-tier rate limits)."""
+    """Wrap a provider to space out calls and enforce a hard request budget."""
 
-    def __init__(self, inner, delay: float):
+    def __init__(self, inner, delay: float, budget: int | None = None):
         self.inner, self.delay, self.name, self.calls = inner, delay, inner.name, 0
+        self.budget = budget
         self._last = 0.0
 
+    @property
+    def requests(self) -> int:
+        """API requests actually sent (the provider's own retries included)."""
+        return getattr(self.inner, "requests", self.calls)
+
     def complete(self, messages, *, json_mode=False):
+        if self.budget is not None and self.requests >= self.budget:
+            raise LLMFatalError(f"request budget of {self.budget} reached")
         wait = self.delay - (time.monotonic() - self._last)
         if wait > 0:
             time.sleep(wait)
@@ -153,7 +163,28 @@ class Throttled:
         return self.inner.complete(messages, json_mode=json_mode)
 
 
-def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
+def analyze_with_retries(agent: TriageAgent, cluster, retries: int, wait: float):
+    """Re-run a cluster whose verdict fell back to rules (503s, empty replies, no final)."""
+    a = agent.analyze(cluster)
+    attempt = 0
+    while agent.llm is not None and a.mode == "heuristic-fallback" and attempt < retries:
+        if a.fatal:
+            sys.exit(f"aborting: {a.error}")
+        attempt += 1
+        print(f"    retry {attempt}/{retries} for cluster {cluster.id}: {a.error}", flush=True)
+        time.sleep(wait * attempt)
+        a = agent.analyze(cluster)
+    return a, attempt
+
+
+def run_scenario(
+    scenario: Scenario,
+    llm,
+    max_steps: int,
+    agent_mode: str = "rules",
+    retries: int = 0,
+    retry_wait: float = 30.0,
+) -> dict:
     bugs = [BUGS[b] for b in scenario.bugs]
     labels = ground_truth(scenario)
     root = prepare(scenario.id, scenario.project, bugs)
@@ -170,8 +201,12 @@ def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
         truth.append(lab)
         pred.append(cluster_of[id(f)])
 
-    agent = TriageAgent(llm, RepoTools(root), max_steps=max_steps)
-    analyses = {c.id: agent.analyze(c) for c in clusters}
+    tools = RepoTools(root)
+    rule_verdicts = {c.id: heuristic_verdict(c, tools) for c in clusters}
+    agent = TriageAgent(llm, tools, max_steps=max_steps, mode=agent_mode)
+    analyses, retried = {}, {}
+    for c in clusters:
+        analyses[c.id], retried[c.id] = analyze_with_retries(agent, c, retries, retry_wait)
 
     per_bug = []
     for bug in bugs:
@@ -182,20 +217,22 @@ def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
         cid = members.most_common(1)[0][0]
         a = analyses[cid]
         v = a.verdict
-        # score only the fix + files: the root cause often just echoes the error message
-        text = f"{v.suggested_fix}\n{' '.join(v.files)}"
+        record = score_bug(bug, v)
+        if a.mode == "llm":
+            # saved so hybrid can be computed from these exact LLM answers later
+            record["llm_verdict"] = v.to_dict()
+            record["rule_verdict"] = rule_verdicts[cid].to_dict()
         per_bug.append(
             {
-                "bug": bug.id,
-                "detected": True,
-                "expected_category": bug.category,
-                "predicted_category": v.category.value,
-                "category_correct": v.category.value == bug.category,
-                "fix_score": fix_usefulness(text, bug.fix_files, bug.fix_keywords),
-                "confidence": v.confidence,
+                **record,
                 "mode": a.mode,
                 "error": a.error,
+                "retries": retried[cid],
+                "category_source": a.category_source,
+                "llm_category": a.llm_category,
+                "rule_category": a.rule_category,
                 "tool_calls": len(a.steps),
+                "tools": [st.tool for st in a.steps],
                 "root_cause": v.root_cause,
                 "suggested_fix": v.suggested_fix,
             }
@@ -217,6 +254,52 @@ def run_scenario(scenario: Scenario, llm, max_steps: int) -> dict:
     }
 
 
+def score_bug(bug: Bug, v: Verdict) -> dict:
+    # score only the fix + files: the root cause often just echoes the error message
+    text = f"{v.suggested_fix}\n{' '.join(v.files)}"
+    return {
+        "bug": bug.id,
+        "detected": True,
+        "expected_category": bug.category,
+        "predicted_category": v.category.value,
+        "category_correct": v.category.value == bug.category,
+        "fix_score": fix_usefulness(text, bug.fix_files, bug.fix_keywords),
+        "confidence": v.confidence,
+    }
+
+
+def derive_hybrid(llm_doc: dict, threshold: float = DEFAULT_RULE_THRESHOLD) -> dict:
+    """Hybrid results from a saved LLM-only run, without calling the LLM again.
+
+    LLM-only and hybrid send identical prompts; hybrid only post-processes the LLM verdict
+    with merge_verdicts(). Clustering is identical, so only per-bug verdicts change."""
+    scenarios = []
+    for r in llm_doc["scenarios"]:
+        per_bug = []
+        for b in r["per_bug"]:
+            if not b.get("detected"):
+                per_bug.append(b)
+                continue
+            if "llm_verdict" not in b:
+                raise SystemExit(f"{r['scenario']}/{b['bug']}: no saved LLM verdict (fallback?)")
+            llm_v = Verdict.from_dict(b["llm_verdict"])
+            rule_v = Verdict.from_dict(b["rule_verdict"])
+            merged, source = merge_verdicts(llm_v, rule_v, threshold)
+            per_bug.append(
+                {
+                    **b,
+                    **score_bug(BUGS[b["bug"]], merged),
+                    "mode": "hybrid",
+                    "category_source": source,
+                    "llm_category": llm_v.category.value,
+                    "rule_category": rule_v.category.value,
+                    "suggested_fix": merged.suggested_fix,
+                }
+            )
+        scenarios.append({**r, "per_bug": per_bug})
+    return {"scenarios": scenarios}
+
+
 def summarize(results: list[dict]) -> dict:
     bugs = [b for r in results for b in r["per_bug"] if b["detected"]]
     by_cat: dict[str, list[bool]] = {}
@@ -235,6 +318,10 @@ def summarize(results: list[dict]) -> dict:
         "fix_usefulness": statistics.mean(b["fix_score"] for b in bugs),
         "avg_tool_calls": statistics.mean(b["tool_calls"] for b in bugs),
         "fallbacks": sum(b["mode"] == "heuristic-fallback" for b in bugs),
+        "category_from_rules": sum(
+            b["mode"] == "hybrid" and b.get("category_source") == "rules" for b in bugs
+        ),
+        "retries": sum(b.get("retries", 0) for b in bugs),
     }
 
 
@@ -254,6 +341,8 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
         f"| Fix usefulness (rubric 0-1) | {s['fix_usefulness']:.2f} |",
         f"| Avg tool calls / cluster | {s['avg_tool_calls']:.1f} |",
         f"| Rule-based fallbacks | {s['fallbacks']} / {s['bugs']} |",
+        f"| Hybrid: category taken from rules | {s['category_from_rules']} / {s['bugs']} |",
+        f"| Cluster re-runs after transient LLM errors | {s['retries']} |",
         "",
         "| Scenario | Failures | Clusters (truth) | Pairwise F1 "
         "| Categories (pred / truth) | Fix |",
@@ -273,23 +362,71 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def write_results(tag: str, mode_name: str, results: list[dict], extra: dict | None = None):
+    s = summarize(results)
+    s.update(extra or {})
+    out_dir = HERE / "results"
+    out_dir.mkdir(exist_ok=True)
+    (out_dir / f"{tag}.json").write_text(
+        json.dumps({"mode": mode_name, "summary": s, "scenarios": results}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / f"{tag}.md").write_text(markdown(mode_name, results, s), encoding="utf-8")
+    print(json.dumps(s, indent=2))
+    return s
+
+
+def write_derived_hybrid(source: Path) -> int:
+    if not source.exists():
+        print(f"{source} not found: run --mode llm first", file=sys.stderr)
+        return 2
+    llm_doc = json.loads(source.read_text(encoding="utf-8"))
+    if llm_doc["summary"].get("fallbacks"):
+        print(f"{source} contains rule-based fallbacks; rerun --mode llm", file=sys.stderr)
+        return 1
+    derived = derive_hybrid(llm_doc)
+    base = llm_doc["mode"].split("(", 1)[-1].rstrip(")")
+    write_results(
+        "hybrid", f"hybrid ({base}; derived from the llm run, no extra LLM calls)",
+        derived["scenarios"], {"derived_from": source.name, "api_requests": 0},
+    )  # fmt: skip
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["heuristic", "llm"], default="heuristic")
+    ap.add_argument("--mode", choices=["heuristic", "llm", "hybrid"], default="heuristic")
+    ap.add_argument("--retries", type=int, default=6, help="re-runs per cluster on fallback")
+    ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds, grows linearly")
+    ap.add_argument(
+        "--budget", type=int, default=450, help="hard cap on API requests (free tier: 500/day)"
+    )
+    ap.add_argument(
+        "--from",
+        dest="source",
+        default=str(HERE / "results" / "llm.json"),
+        help="hybrid: LLM-only results to derive from",
+    )
+    ap.add_argument(
+        "--live", action="store_true", help="hybrid: call the LLM instead of deriving from --from"
+    )
     ap.add_argument("--delay", type=float, default=0.0, help="min seconds between LLM calls")
     ap.add_argument("--max-steps", type=int, default=6)
     ap.add_argument("--only", nargs="*", help="scenario ids to run")
     args = ap.parse_args(argv)
 
+    if args.mode == "hybrid" and not args.live:
+        return write_derived_hybrid(Path(args.source))
+
     llm = None
-    if args.mode == "llm":
+    if args.mode in ("llm", "hybrid"):
         settings = load_settings(HERE.parent / ".env")
         llm = get_provider(settings)
         if llm is None:
-            print("GEMINI_API_KEY not set (.env); cannot run --mode llm", file=sys.stderr)
+            print(f"GEMINI_API_KEY not set (.env); cannot run --mode {args.mode}", file=sys.stderr)
             return 2
-        llm = Throttled(llm, args.delay)
-        mode_name = f"llm ({settings.model})"
+        llm = Throttled(llm, args.delay, args.budget)
+        mode_name = f"{args.mode} ({settings.model})"
     else:
         mode_name = "heuristic (no LLM)"
 
@@ -299,7 +436,8 @@ def main(argv=None) -> int:
         if args.only and sc.id not in args.only:
             continue
         t0 = time.time()
-        r = run_scenario(sc, llm, args.max_steps)
+        agent_mode = "rules" if args.mode == "heuristic" else args.mode
+        r = run_scenario(sc, llm, args.max_steps, agent_mode, args.retries, args.retry_wait)
         results.append(r)
         cats = [b.get("predicted_category") for b in r["per_bug"]]
         print(
@@ -308,23 +446,12 @@ def main(argv=None) -> int:
             f"[{time.time() - t0:.0f}s]",
             flush=True,
         )
-    s = summarize(results)
-    if llm is not None:
-        s["llm_calls"] = llm.calls
-    out_dir = HERE / "results"
-    out_dir.mkdir(exist_ok=True)
-    tag = args.mode
-    (out_dir / f"{tag}.json").write_text(
-        json.dumps({"mode": mode_name, "summary": s, "scenarios": results}, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    (out_dir / f"{tag}.md").write_text(markdown(mode_name, results, s), encoding="utf-8")
-    print(json.dumps(s, indent=2))
+    extra = {"llm_calls": llm.calls, "api_requests": llm.requests} if llm is not None else {}
+    s = write_results(args.mode, mode_name, results, extra)
     if llm is not None and s["fallbacks"]:
         errors = {b["error"] for r in results for b in r["per_bug"] if b.get("error")}
         print(f"WARNING: {s['fallbacks']} verdict(s) fell back to rules: {errors}", file=sys.stderr)
-        if s["fallbacks"] == s["bugs"]:
-            return 1
+        return 1  # results are written, but they are not all real LLM verdicts
     return 0
 
 

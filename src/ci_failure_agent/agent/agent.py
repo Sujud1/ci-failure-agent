@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..llm.base import LLMError, LLMProvider, Message
+from ..llm.base import LLMError, LLMFatalError, LLMProvider, Message
 from ..models import Category, Cluster, Verdict
 from .heuristics import heuristic_verdict
 from .tools import RepoTools
@@ -129,6 +129,7 @@ class ClusterAnalysis:
     mode: str  # "llm" | "hybrid" | "heuristic" | "heuristic-fallback"
     steps: list[Step] = field(default_factory=list)
     error: str | None = None
+    fatal: bool = False  # the LLM error cannot be fixed by retrying
     category_source: str = ""  # "rules" | "llm" (hybrid: which side chose the category)
     llm_category: str | None = None
     rule_category: str | None = None
@@ -211,7 +212,7 @@ class TriageAgent:
         except LLMError as e:
             return ClusterAnalysis(
                 cluster, rules, "heuristic-fallback", error=str(e), category_source="rules",
-                rule_category=rules.category.value,
+                rule_category=rules.category.value, fatal=isinstance(e, LLMFatalError),
             )  # fmt: skip
         res.rule_category = rules.category.value
         if res.mode != "llm":

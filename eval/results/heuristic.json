@@ -18,7 +18,9 @@
     },
     "fix_usefulness": 0.6428571428571429,
     "avg_tool_calls": 0,
-    "fallbacks": 0
+    "fallbacks": 0,
+    "category_from_rules": 0,
+    "retries": 0
   },
   "scenarios": [
     {
@@ -55,7 +57,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
           "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly."
         }
@@ -93,7 +101,13 @@
           "fix_score": 0.5,
           "confidence": 0.6,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
           "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1."
         }
@@ -134,7 +148,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
           "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly."
         },
@@ -147,7 +167,13 @@
           "fix_score": 0.5,
           "confidence": 0.6,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
           "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1."
         }
@@ -185,7 +211,13 @@
           "fix_score": 1.0,
           "confidence": 0.7,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "environment",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
           "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
         }
@@ -223,7 +255,13 @@
           "fix_score": 1.0,
           "confidence": 0.45,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "dependency",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
           "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API."
         }
@@ -261,7 +299,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)",
           "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly."
         }
@@ -305,7 +349,13 @@
           "fix_score": 1.0,
           "confidence": 0.7,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "environment",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
           "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...)."
         },
@@ -318,7 +368,13 @@
           "fix_score": 1.0,
           "confidence": 0.45,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "dependency",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
           "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API."
         },
@@ -331,7 +387,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)",
           "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly."
         }
@@ -371,7 +433,13 @@
           "fix_score": 0.5,
           "confidence": 0.5,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "flaky",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Timing-sensitive test fails intermittently.",
           "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps."
         }
@@ -409,7 +477,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.",
           "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly."
         }
@@ -452,7 +526,13 @@
           "fix_score": 0.5,
           "confidence": 0.5,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "flaky",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "Timing-sensitive test fails intermittently.",
           "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps."
         },
@@ -465,7 +545,13 @@
           "fix_score": 0.5,
           "confidence": 0.4,
           "mode": "heuristic",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": null,
+          "rule_category": "code_bug",
           "tool_calls": 0,
+          "tools": [],
           "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.",
           "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly."
         }

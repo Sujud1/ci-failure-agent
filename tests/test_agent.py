@@ -279,3 +279,16 @@ def test_rules_mode_and_invalid_mode(sample_repo):
     assert res.mode == "heuristic" and res.category_source == "rules"
     with pytest.raises(ValueError):
         TriageAgent(None, RepoTools(sample_repo), mode="magic")
+
+
+def test_fatal_llm_error_is_flagged(sample_repo):
+    from ci_failure_agent.llm import LLMFatalError
+
+    class Quota:
+        name = "quota"
+
+        def complete(self, messages, json_mode=False):
+            raise LLMFatalError("per day limit")
+
+    res = TriageAgent(Quota(), RepoTools(sample_repo)).analyze(_pricing_cluster())
+    assert res.mode == "heuristic-fallback" and res.fatal

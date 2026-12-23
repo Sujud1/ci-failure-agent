@@ -11,6 +11,9 @@
 | Category accuracy | 86% |
 | Fix usefulness (rubric 0-1) | 0.64 |
 | Avg tool calls / cluster | 0.0 |
+| Rule-based fallbacks | 0 / 14 |
+| Hybrid: category taken from rules | 0 / 14 |
+| Cluster re-runs after transient LLM errors | 0 |
 
 | Scenario | Failures | Clusters (truth) | Pairwise F1 | Categories (pred / truth) | Fix |
 |---|---|---|---|---|---|
