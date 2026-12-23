@@ -1,5 +1,6 @@
 """Tests for the benchmark runner's LLM bookkeeping (eval/run_eval.py)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -121,3 +122,21 @@ def test_unscored_cluster_fallback_is_counted(monkeypatch, tmp_path):
     assert s["clusters_analyzed"] == 2 and s["clusters_scored"] == 1
     assert s["cluster_fallbacks"] == 1
     assert s["fallbacks"] == (r["per_bug"][0]["mode"] == "heuristic-fallback")
+
+
+def test_scrub_paths_removes_checkout_prefix_in_every_spelling():
+    root = Path("C:/Users/someone/work/ci-failure-agent")
+    native = str(root)
+    text = "\n".join(
+        [
+            f"from 'inventory.stock' ({native}\\eval\\.work\\x\\stock.py)",
+            f"{root.as_posix()}/eval/.work/x/stock.py",
+            json.dumps(f"{native}\\eval\\.work\\x\\stock.py"),
+            f"{native.lower()}\\eval\\x.py",
+        ]
+    )
+    out = run_eval.scrub_paths(text, root)
+    assert "someone" not in out
+    assert "(eval\\.work\\x\\stock.py)" in out
+    assert "eval/.work/x/stock.py" in out
+    assert json.loads(out.splitlines()[2]) == "eval\\.work\\x\\stock.py"

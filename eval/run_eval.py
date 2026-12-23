@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -395,16 +396,29 @@ def markdown(mode: str, results: list[dict], s: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def scrub_paths(text: str, root: Path | None = None) -> str:
+    """Make absolute paths under the repo relative, so results don't leak local paths.
+
+    LLM verdicts quote error messages verbatim, and those contain the checkout path.
+    Handles native, forward-slash and JSON-escaped spellings, case-insensitively.
+    """
+    root = root or HERE.parent
+    spellings = {str(root), root.as_posix(), json.dumps(str(root))[1:-1]}
+    for prefix in sorted(spellings, key=len, reverse=True):
+        text = re.sub(re.escape(prefix) + r"(\\\\|\\|/)?", "", text, flags=re.IGNORECASE)
+    return text
+
+
 def write_results(tag: str, mode_name: str, results: list[dict], extra: dict | None = None):
     s = summarize(results)
     s.update(extra or {})
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / f"{tag}.json").write_text(
-        json.dumps({"mode": mode_name, "summary": s, "scenarios": results}, indent=2) + "\n",
-        encoding="utf-8",
+    doc = json.dumps({"mode": mode_name, "summary": s, "scenarios": results}, indent=2)
+    (out_dir / f"{tag}.json").write_text(scrub_paths(doc) + "\n", encoding="utf-8")
+    (out_dir / f"{tag}.md").write_text(
+        scrub_paths(markdown(mode_name, results, s)), encoding="utf-8"
     )
-    (out_dir / f"{tag}.md").write_text(markdown(mode_name, results, s), encoding="utf-8")
     print(json.dumps(s, indent=2))
     return s
 
