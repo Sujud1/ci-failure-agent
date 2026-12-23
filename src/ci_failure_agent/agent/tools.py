@@ -179,6 +179,16 @@ class RepoTools:
             return "git is not available or this is not a git repository"
         return _truncate(out) if out.strip() else f"no changes relative to {base}"
 
+    def changed_paths(self, base: str = "HEAD~1") -> list[str]:
+        """Repo-relative paths changed in the working tree vs `base` (falls back to HEAD)."""
+        if not re.fullmatch(r"[\w./~^@-]{1,80}", base or ""):
+            return []
+        for ref in (base, "HEAD"):
+            out = self._git(["git", "-C", str(self.root), "diff", "--name-only", ref])
+            if out is not None:
+                return [line.strip() for line in out.splitlines() if line.strip()]
+        return []
+
     def recent_commits(self, n: int = 5) -> str:
         out = self._git(["git", "-C", str(self.root), "log", f"-n{int(n)}", "--oneline", "--stat"])
         return _truncate(out) if out else "no git history"

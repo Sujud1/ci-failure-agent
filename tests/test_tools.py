@@ -61,6 +61,8 @@ def test_git_diff_and_commits(sample_repo):
     assert "pricing.py" in t.git_diff(path="src/shop/pricing.py")
     assert "no changes" in t.git_diff(path="src/shop/db.py")
     assert "tweak pricing" in t.recent_commits(2)
+    assert t.changed_paths() == ["src/shop/pricing.py"]
+    assert t.changed_paths("bad ref;") == []
     assert "invalid git ref" in t.call("git_diff", {"base": "HEAD; rm -rf /"})
 
 

@@ -32,6 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
     common(an)
     an.add_argument("--repo", default=".", help="repository root the tests ran against")
     an.add_argument("--no-llm", action="store_true", help="use rule-based analysis only")
+    an.add_argument(
+        "--no-require-diff",
+        action="store_true",
+        help="let the agent answer without first reading git diff / dependency files",
+    )
     an.add_argument("--max-steps", type=int, default=8, help="tool-call budget per cluster")
     an.add_argument("--max-clusters", type=int, default=10, help="analyze at most N clusters")
     an.add_argument("-v", "--verbose", action="store_true", help="print agent tool calls")
@@ -141,7 +146,12 @@ def _analyze(args, clusters) -> int:
                 "note: GEMINI_API_KEY not set; using rule-based analysis (--no-llm)",
                 file=sys.stderr,
             )
-    agent = TriageAgent(llm, tools, max_steps=args.max_steps)
+    agent = TriageAgent(
+        llm,
+        tools,
+        max_steps=args.max_steps,
+        require_diff=not args.no_require_diff,
+    )
     results = agent.analyze_all(clusters[: args.max_clusters])
     if args.verbose:
         for r in results:

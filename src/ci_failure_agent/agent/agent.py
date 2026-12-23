@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 from collections.abc import Iterable
@@ -40,8 +41,27 @@ or the final answer:
      "suggested_fix": "<specific fix, ideally with file and code>",
      "evidence": ["<fact you observed>", ...],
      "files": ["<path to change>", ...]}}}}}}}}
-Typical plan: read the failing source line, read the test, check the recent git diff, answer.
-Use at most {{max_steps}} tool calls."""
+Required before the final answer: call git_diff, and read_source every changed
+dependency file it reveals (requirements*.txt, pyproject.toml, lock files, vendored
+packages). A final answer sent before that is rejected.
+Typical plan: git_diff, read changed dependency files, read the failing source and the
+test, answer. Use at most {{max_steps}} tool calls."""
+
+DEPENDENCY_FILE_PATTERNS = (
+    "requirements*.txt", "constraints*.txt", "pyproject.toml", "setup.py", "setup.cfg",
+    "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock", "environment.yml", "environment.yaml",
+    "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "go.mod", "go.sum",
+    "Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock",
+)  # fmt: skip
+MAX_REQUIRED_READS = 3
+
+
+def is_dependency_file(path: str) -> bool:
+    p = path.replace("\\", "/")
+    name = p.rsplit("/", 1)[-1]
+    if any(fnmatch.fnmatch(name, pat) for pat in DEPENDENCY_FILE_PATTERNS):
+        return True
+    return "site-packages/" in p or p.startswith("vendor/") or "/vendor/" in p
 
 
 def _tools_doc(tools: RepoTools) -> str:
@@ -121,10 +141,18 @@ class ClusterAnalysis:
 
 
 class TriageAgent:
-    def __init__(self, llm: LLMProvider | None, tools: RepoTools, max_steps: int = 8) -> None:
+    def __init__(
+        self,
+        llm: LLMProvider | None,
+        tools: RepoTools,
+        max_steps: int = 8,
+        *,
+        require_diff: bool = True,
+    ) -> None:
         self.llm = llm
         self.tools = tools
         self.max_steps = max_steps
+        self.require_diff = require_diff
 
     def analyze(self, cluster: Cluster) -> ClusterAnalysis:
         if self.llm is None:
@@ -136,14 +164,49 @@ class TriageAgent:
                 cluster, heuristic_verdict(cluster, self.tools), "heuristic-fallback", error=str(e)
             )
 
+    # ---------- requirement gate ----------
+    def _missing(self, steps: list[Step]) -> list[tuple[str, dict[str, Any]]]:
+        """Tool calls still required before a final answer is accepted."""
+        if not self.require_diff:
+            return []
+        if not any(s.tool == "git_diff" for s in steps):
+            return [("git_diff", {})]
+        base = next((s.args.get("base") for s in steps if s.tool == "git_diff" and
+                     s.args.get("base")), "HEAD~1")  # fmt: skip
+        required = [p for p in self.tools.changed_paths(base) if is_dependency_file(p)]
+        read = set()
+        for s in steps:
+            path = s.args.get("path") if s.tool in ("read_source", "git_diff") else None
+            if path:  # an attempt counts even if it errored (e.g. the file was deleted)
+                read.add(str(path).replace("\\", "/"))
+                try:
+                    read.add(self.tools.rel(self.tools.resolve(str(path))))
+                except Exception:  # noqa: BLE001 - unresolvable path: raw form is enough
+                    pass
+        return [
+            ("read_source", {"path": p, "line": None})
+            for p in required[:MAX_REQUIRED_READS]
+            if p not in read
+        ]
+
+    def _do(self, tool: str, args: dict, thought: str, steps: list[Step], messages) -> None:
+        observation = self.tools.call(tool, args)
+        steps.append(Step(tool, args, observation, thought))
+        messages.append(Message("user", f"Observation from {tool}:\n{observation}"))
+
     def _run(self, cluster: Cluster) -> ClusterAnalysis:
         system = SYSTEM_PROMPT.format(tools=_tools_doc(self.tools), max_steps=self.max_steps)
         messages = [Message("system", system), Message("user", describe_cluster(cluster))]
         steps: list[Step] = []
         bad_replies = 0
-        for turn in range(self.max_steps + 2):
+        gate_rejections = 0
+        for turn in range(self.max_steps + 4):
             force = turn >= self.max_steps
             if force:
+                # budget exhausted: run the required checks ourselves, then demand an answer
+                while missing := self._missing(steps):  # git_diff first, then the reads
+                    for tool, args in missing:
+                        self._do(tool, args, "required check (auto)", steps, messages)
                 messages.append(
                     Message("user", "Tool budget exhausted. Give the final answer now.")
                 )
@@ -157,6 +220,30 @@ class TriageAgent:
                 messages.append(Message("user", "Not valid JSON. Reply with ONE JSON object."))
                 continue
             if "final" in obj and isinstance(obj["final"], dict):
+                missing = self._missing(steps)
+                if missing and not force:
+                    gate_rejections += 1
+                    if gate_rejections > 2:  # model keeps skipping them: run the checks for it
+                        while missing := self._missing(steps):
+                            for tool, args in missing:
+                                self._do(tool, args, "required check (auto)", steps, messages)
+                        messages.append(
+                            Message(
+                                "user",
+                                "The required checks were run for you (observations above). "
+                                "Take them into account and send the final answer.",
+                            )
+                        )
+                        continue
+                    todo = ", ".join(f"{t}({json.dumps(a)})" if a else f"{t}()" for t, a in missing)
+                    messages.append(
+                        Message(
+                            "user",
+                            f"Rejected: before answering you must call {todo}. "
+                            "Check whether a dependency or config change explains the failure.",
+                        )
+                    )
+                    continue
                 verdict = Verdict.from_dict(obj["final"])
                 if verdict.category is Category.UNKNOWN and bad_replies < 2:
                     bad_replies += 1
@@ -174,9 +261,7 @@ class TriageAgent:
                 messages.append(Message("user", "Reply with a tool call or a 'final' answer."))
                 continue
             args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
-            observation = self.tools.call(str(tool), args)
-            steps.append(Step(str(tool), args, observation, str(obj.get("thought", ""))))
-            messages.append(Message("user", f"Observation from {tool}:\n{observation}"))
+            self._do(str(tool), args, str(obj.get("thought", "")), steps, messages)
         return ClusterAnalysis(
             cluster,
             heuristic_verdict(cluster, self.tools),
