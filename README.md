@@ -223,9 +223,7 @@ Each scenario runs the project's real test suite. Ground truth comes from runnin
 bug in isolation. The changes are committed with a neutral message, so the agent can
 `git diff` but gets no hint from history.
 
-> **LLM results pending.** The LLM-only and hybrid columns will be filled after a fresh
-> run of the current agent (answer gate + Gemini fixes) on `gemini-3.5-flash-lite`.
-> The rule-based column is current.
+Results below are from one run of the current agent on `gemini-3.5-flash-lite` (23 Dec 2026).
 
 **What the numbers are based on:**
 
@@ -245,11 +243,12 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 | Clustering ARI | 0.75 | same clustering ¹ | same clustering ¹ |
 | Cluster purity (no merged causes) | **1.00** | same clustering ¹ | same clustering ¹ |
 | Root-cause count exact | 70% | same clustering ¹ | same clustering ¹ |
-| Category accuracy | 86% (12/14) | pending | pending |
-| Fix usefulness (rubric 0–1) | 0.64 | pending | pending |
-| Avg tool calls / cluster | 0 | pending | = LLM-only |
-| Cluster verdicts that fell back to rules (of all 17) | — | pending ² | = LLM-only |
-| Gemini API requests | 0 | pending ³ | 0 |
+| Category accuracy | 86% (12/14) | 71% (10/14) | **100% (14/14)** ⁵ |
+| Fix usefulness (rubric 0–1) | 0.64 | **0.93** | **0.93** |
+| Avg tool calls / cluster | 0 | 3.4 | 3.4 (same run) |
+| Cluster verdicts that fell back to rules (of all 17) | — | 0 / 17 ² | 0 / 17 |
+| Category taken from the rules (of 14 scored) | 14 / 14 | 0 / 14 | 6 / 14 |
+| Gemini API requests | 0 | 169 ³ | 0 (derived) |
 
 <details><summary>Per-scenario results (rule-based)</summary>
 
@@ -268,12 +267,48 @@ bug in isolation. The changes are committed with a neutral message, so the agent
 
 </details>
 
+<details><summary>Per-scenario results (LLM-only)</summary>
+
+| Scenario | Failures | Clusters (truth) | Pairwise F1 | Categories (pred / truth) | Fix |
+|---|---|---|---|---|---|
+| inventory-logic | 4 | 2 (1) | 0.67 | code_bug/code_bug | 1.00 |
+| inventory-import | 2 | 1 (1) | 1.00 | code_bug/code_bug | 1.00 |
+| inventory-logic+import | 5 | 2 (2) | 1.00 | code_bug/code_bug, code_bug/code_bug | 1.00 |
+| weather-env | 3 | 1 (1) | 1.00 | code_bug/environment ✗ | 1.00 |
+| weather-dependency | 4 | 1 (1) | 1.00 | dependency/dependency | 1.00 |
+| weather-units | 2 | 1 (1) | 1.00 | code_bug/code_bug | 1.00 |
+| weather-env+dep+units | 8 | 3 (3) | 1.00 | dependency/environment ✗, dependency/dependency, code_bug/code_bug | 0.67 |
+| tasks-flaky | 3 | 2 (1) | 0.50 | test_bug/flaky ✗ | 1.00 |
+| tasks-test-bug | 2 | 1 (1) | 1.00 | test_bug/test_bug | 1.00 |
+| tasks-flaky+test-bug | 5 | 3 (2) | 0.67 | test_bug/flaky ✗, test_bug/test_bug | 1.00 |
+
+</details>
+
+<details><summary>Per-scenario results (hybrid)</summary>
+
+| Scenario | Failures | Clusters (truth) | Pairwise F1 | Categories (pred / truth) | Fix |
+|---|---|---|---|---|---|
+| inventory-logic | 4 | 2 (1) | 0.67 | code_bug/code_bug | 1.00 |
+| inventory-import | 2 | 1 (1) | 1.00 | code_bug/code_bug | 1.00 |
+| inventory-logic+import | 5 | 2 (2) | 1.00 | code_bug/code_bug, code_bug/code_bug | 1.00 |
+| weather-env | 3 | 1 (1) | 1.00 | environment/environment | 1.00 |
+| weather-dependency | 4 | 1 (1) | 1.00 | dependency/dependency | 1.00 |
+| weather-units | 2 | 1 (1) | 1.00 | code_bug/code_bug | 1.00 |
+| weather-env+dep+units | 8 | 3 (3) | 1.00 | environment/environment, dependency/dependency, code_bug/code_bug | 0.67 |
+| tasks-flaky | 3 | 2 (1) | 0.50 | flaky/flaky | 1.00 |
+| tasks-test-bug | 2 | 1 (1) | 1.00 | test_bug/test_bug | 1.00 |
+| tasks-flaky+test-bug | 5 | 3 (2) | 0.67 | flaky/flaky, test_bug/test_bug | 1.00 |
+
+</details>
+
 ¹ Clustering runs before the agent and doesn't use the LLM.
 ² The LLM-only run retries any cluster whose verdict fell back to rules (503s, empty
-replies). It checks **all 17 analyzed clusters**, including the 3 that aren't scored, and
+replies). In this run 9 cluster analyses were retried (503 UNAVAILABLE or empty
+replies) and all succeeded. It checks **all 17 analyzed clusters**, including the 3 that aren't scored, and
 refuses to produce hybrid results unless every one of them is a real LLM answer.
 ³ The free tier allows 500 requests per day per model. The run has a hard budget
-(`--budget 450`), and errors that retrying can't fix (exhausted daily quota, retired
+(`--budget 450`); this run used 169 requests for 105 agent steps
+(the rest are SDK-level retries). Errors that retrying can't fix (exhausted daily quota, retired
 model, bad key) stop it instead of being retried.
 ⁴ **Hybrid is computed from the LLM-only run, not a second Gemini run.** Both modes send
 exactly the same prompts and tool calls; hybrid only post-processes each LLM verdict,
@@ -282,6 +317,20 @@ LLM verdict next to the rule verdict, and `python eval/run_eval.py --mode hybrid
 them with the same `merge_verdicts()` the agent uses. That makes the comparison exact
 (identical LLM answers, no sampling noise between columns) and costs no extra quota.
 `--mode hybrid --live` runs it against Gemini instead.
+⁵ Treat 100% with caution. It is 14 bugs, and the rules and the 0.5 threshold were
+developed on this same benchmark, so this is not a held-out score. It shows the two
+sources fail on different bugs, not that hybrid is perfect.
+
+**Comparison.** Clustering is identical in all three columns, since it runs before the
+LLM. LLM-only writes much better fixes than the rules (0.93 vs 0.64: it names the file
+and the change, where the rules give a generic hint), but picks the category *worse*
+(71% vs 86%). Its four misses are both environment bugs (called `code_bug` once and
+`dependency` once, in the scenario that also has a dependency change) and both flaky
+bugs (called `test_bug`). The rules get exactly those right with high confidence and
+miss only the two test bugs, where their confidence is low (0.35–0.4), so hybrid hands
+those to the LLM. The errors don't overlap, so hybrid takes 6 categories from the rules
+and 8 from the LLM and gets all 14 right, while keeping the LLM's fixes. On a benchmark
+this small, one bug is about 7 points, and the 100% is optimistic (see ⁵).
 
 Reproduce: `python eval/run_eval.py --mode llm --delay 4`, then
 `python eval/run_eval.py --mode hybrid`. Outputs go to `eval/results/{llm,hybrid}.{md,json}`.

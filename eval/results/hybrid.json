@@ -1,0 +1,1297 @@
+{
+  "mode": "hybrid (gemini-3.5-flash-lite; derived from the llm run, no extra LLM calls)",
+  "summary": {
+    "scenarios": 10,
+    "bugs": 14,
+    "failures": 38,
+    "pairwise_f1": 0.8833333333333333,
+    "ari": 0.7545454545454545,
+    "purity": 1.0,
+    "cluster_count_exact": 0.7,
+    "category_accuracy": 1.0,
+    "category_accuracy_by_type": {
+      "code_bug": 1.0,
+      "dependency": 1.0,
+      "environment": 1.0,
+      "flaky": 1.0,
+      "test_bug": 1.0
+    },
+    "fix_usefulness": 0.9285714285714286,
+    "avg_tool_calls": 3.357142857142857,
+    "fallbacks": 0,
+    "category_from_rules": 6,
+    "retries": 9,
+    "clusters_analyzed": 17,
+    "clusters_scored": 14,
+    "cluster_fallbacks": 0,
+    "derived_from": "llm.json",
+    "api_requests": 0
+  },
+  "scenarios": [
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "inv_wrong_logic"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff"
+          ]
+        },
+        {
+          "cluster_id": 2,
+          "size": 1,
+          "scored_for": [],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 1,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_test"
+          ]
+        }
+      ],
+      "scenario": "inventory-logic",
+      "bugs": [
+        "inv_wrong_logic"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "AssertionError: assert {'subtotal': ...'total': <n>} == {'subtotal': ...'total': <n>}"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The subtotal function in src/inventory/pricing.py was incorrectly changed to sum only i.price instead of i.price * i.qty for each item in the items list.",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "In src/inventory/pricing.py, change line 5 from `return round(sum(i.price for i in items), 2)` to `return round(sum(i.price * i.qty for i in items), 2)`.",
+            "evidence": [
+              "git_diff showed that `sum(i.price * i.qty for i in items)` was changed to `sum(i.price for i in items)` in src/inventory/pricing.py",
+              "The assertion failure showed that 12.5 (sum of prices without multiplying by qty) was returned instead of 30.0"
+            ],
+            "files": [
+              "src/inventory/pricing.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert 12.5 == 30.0"
+            ],
+            "files": [
+              "tests/test_pricing.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "llm",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 1,
+          "tools": [
+            "git_diff"
+          ],
+          "root_cause": "The subtotal function in src/inventory/pricing.py was incorrectly changed to sum only i.price instead of i.price * i.qty for each item in the items list.",
+          "suggested_fix": "In src/inventory/pricing.py, change line 5 from `return round(sum(i.price for i in items), 2)` to `return round(sum(i.price * i.qty for i in items), 2)`."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "inv_broken_import"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff"
+          ]
+        }
+      ],
+      "scenario": "inventory-import",
+      "bugs": [
+        "inv_broken_import"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The function `format_sku` in `src/inventory/stock.py` was renamed to `normalize_sku`, but tests and other modules still import `format_sku`.",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "In `src/inventory/stock.py`, rename `normalize_sku` back to `format_sku` or update all imports and usages of `format_sku` to `normalize_sku` across the codebase.",
+            "evidence": [
+              "git diff shows `def format_sku` was changed to `def normalize_sku` in `src/inventory/stock.py`",
+              "tests fail with `ImportError: cannot import name 'format_sku' from 'inventory.stock'`"
+            ],
+            "files": [
+              "src/inventory/stock.py",
+              "tests/test_labels.py",
+              "tests/test_report.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
+            "category": "code_bug",
+            "confidence": 0.6,
+            "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1.",
+            "evidence": [
+              "ImportError: cannot import name 'format_sku' from 'inventory.stock' (eval\\.work\\inventory-import\\src\\inventory\\stock.py)"
+            ],
+            "files": [
+              "tests/test_labels.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 1,
+          "tools": [
+            "git_diff"
+          ],
+          "root_cause": "The function `format_sku` in `src/inventory/stock.py` was renamed to `normalize_sku`, but tests and other modules still import `format_sku`.",
+          "suggested_fix": "In `src/inventory/stock.py`, rename `normalize_sku` back to `format_sku` or update all imports and usages of `format_sku` to `normalize_sku` across the codebase."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "inv_wrong_logic"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff"
+          ]
+        },
+        {
+          "cluster_id": 2,
+          "size": 2,
+          "scored_for": [
+            "inv_broken_import"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 1,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "inventory-logic+import",
+      "bugs": [
+        "inv_wrong_logic",
+        "inv_broken_import"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        3,
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n>",
+        "ImportError: cannot import name 'format_sku' from 'inventory.stock' (stock.py)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "inv_wrong_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The subtotal function in src/inventory/pricing.py was modified to sum only item prices instead of multiplying each price by its quantity (i.price * i.qty).",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Change return round(sum(i.price for i in items), 2) to return round(sum(i.price * i.qty for i in items), 2) in src/inventory/pricing.py.",
+            "evidence": [
+              "git diff shows sum(i.price for i in items) replaced sum(i.price * i.qty for i in items)",
+              "test_subtotal fails because qty is ignored in the sum"
+            ],
+            "files": [
+              "src/inventory/pricing.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert 12.5 == 30.0",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_pricing.py:8; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert 12.5 == 30.0"
+            ],
+            "files": [
+              "tests/test_pricing.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "llm",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 1,
+          "tools": [
+            "git_diff"
+          ],
+          "root_cause": "The subtotal function in src/inventory/pricing.py was modified to sum only item prices instead of multiplying each price by its quantity (i.price * i.qty).",
+          "suggested_fix": "Change return round(sum(i.price for i in items), 2) to return round(sum(i.price * i.qty for i in items), 2) in src/inventory/pricing.py."
+        },
+        {
+          "bug": "inv_broken_import",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The function format_sku in inventory.stock was renamed to normalize_sku in a recent commit, but tests/test_labels.py still imports and calls format_sku.",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "In tests/test_labels.py, rename the imported function and test calls from format_sku to normalize_sku.",
+            "evidence": [
+              "git diff shows format_sku was renamed to normalize_sku in src/inventory/stock.py",
+              "tests/test_labels.py imports format_sku from inventory.stock, causing an ImportError"
+            ],
+            "files": [
+              "tests/test_labels.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "'format_sku' was removed or renamed in 'inventory.stock' but is still imported.",
+            "category": "code_bug",
+            "confidence": 0.6,
+            "suggested_fix": "Restore/rename 'format_sku' in inventory.stock or update the import at tests/test_labels.py:1.",
+            "evidence": [
+              "ImportError: cannot import name 'format_sku' from 'inventory.stock' (eval\\.work\\inventory-logic+import\\src\\inventory\\stock.py)"
+            ],
+            "files": [
+              "tests/test_labels.py"
+            ]
+          },
+          "cluster_id": 2,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 1,
+          "category_source": "rules",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 4,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ],
+          "root_cause": "The function format_sku in inventory.stock was renamed to normalize_sku in a recent commit, but tests/test_labels.py still imports and calls format_sku.",
+          "suggested_fix": "In tests/test_labels.py, rename the imported function and test calls from format_sku to normalize_sku."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "wx_missing_env"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_test"
+          ]
+        }
+      ],
+      "scenario": "weather-env",
+      "bugs": [
+        "wx_missing_env"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        3
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.7,
+          "llm_verdict": {
+            "root_cause": "src/weather/config.py uses os.environ[\"WEATHER_API_KEY\"] directly, which raises a KeyError when the environment variable is not set during test execution.",
+            "category": "code_bug",
+            "confidence": 0.95,
+            "suggested_fix": "In src/weather/config.py, change return os.environ[\"WEATHER_API_KEY\"] to return os.getenv(\"WEATHER_API_KEY\", \"\") or handle the missing key gracefully.",
+            "evidence": [
+              "src/weather/config.py:8 raises KeyError: 'WEATHER_API_KEY' when accessing os.environ[\"WEATHER_API_KEY\"]",
+              "tests/test_client.py instantiates WeatherClient() without setting WEATHER_API_KEY in the environment"
+            ],
+            "files": [
+              "src/weather/config.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+            "category": "environment",
+            "confidence": 0.7,
+            "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...).",
+            "evidence": [
+              "KeyError: 'WEATHER_API_KEY'"
+            ],
+            "files": [
+              "src/weather/config.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": "code_bug",
+          "rule_category": "environment",
+          "tool_calls": 3,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_test"
+          ],
+          "root_cause": "src/weather/config.py uses os.environ[\"WEATHER_API_KEY\"] directly, which raises a KeyError when the environment variable is not set during test execution.",
+          "suggested_fix": "In src/weather/config.py, change return os.environ[\"WEATHER_API_KEY\"] to return os.getenv(\"WEATHER_API_KEY\", \"\") or handle the missing key gracefully."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 4,
+          "scored_for": [
+            "wx_dependency"
+          ],
+          "mode": "llm",
+          "category": "dependency",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "weather-dependency",
+      "bugs": [
+        "wx_dependency"
+      ],
+      "failures": 4,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        4
+      ],
+      "signatures": [
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "dependency",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "An upgrade to dependency `fakelib==2.0.0` renamed the `timeout` argument in `http.fetch_json` to `timeout_s` and made it keyword-only, causing a TypeError.",
+            "category": "dependency",
+            "confidence": 1.0,
+            "suggested_fix": "In src/weather/client.py, change `timeout=5` to `timeout_s=5` in the call to `http.fetch_json`.",
+            "evidence": [
+              "git_diff shows fakelib upgraded to 2.0.0",
+              "fakelib/http.py fetch_json signature changed from `def fetch_json(url, timeout=10, headers=None):` to `def fetch_json(url, *, timeout_s=10, headers=None):`",
+              "src/weather/client.py calls `http.fetch_json(url, timeout=5, headers=...)`"
+            ],
+            "files": [
+              "src/weather/client.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
+            "category": "dependency",
+            "confidence": 0.45,
+            "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API.",
+            "evidence": [
+              "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?"
+            ],
+            "files": [
+              "src/weather/client.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "llm",
+          "llm_category": "dependency",
+          "rule_category": "dependency",
+          "tool_calls": 4,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ],
+          "root_cause": "An upgrade to dependency `fakelib==2.0.0` renamed the `timeout` argument in `http.fetch_json` to `timeout_s` and made it keyword-only, causing a TypeError.",
+          "suggested_fix": "In src/weather/client.py, change `timeout=5` to `timeout_s=5` in the call to `http.fetch_json`."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "wx_units_logic"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 3,
+          "tools": [
+            "git_diff",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "weather-units",
+      "bugs": [
+        "wx_units_logic"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The temperature conversion formula in c_to_f incorrectly uses 5 / 9 instead of 9 / 5.",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Change 'celsius * 5 / 9 + 32' to 'celsius * 9 / 5 + 32' in src/weather/units.py line 2.",
+            "evidence": [
+              "git diff shows the formula was modified from celsius * 9 / 5 + 32 to celsius * 5 / 9 + 32",
+              "c_to_f(100) returned 87.6 instead of 212.0 because of the incorrect multiplier"
+            ],
+            "files": [
+              "src/weather/units.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)"
+            ],
+            "files": [
+              "tests/test_units.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 3,
+          "category_source": "llm",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 2,
+          "tools": [
+            "git_diff",
+            "read_source"
+          ],
+          "root_cause": "The temperature conversion formula in c_to_f incorrectly uses 5 / 9 instead of 9 / 5.",
+          "suggested_fix": "Change 'celsius * 5 / 9 + 32' to 'celsius * 9 / 5 + 32' in src/weather/units.py line 2."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 3,
+          "scored_for": [
+            "wx_missing_env"
+          ],
+          "mode": "llm",
+          "category": "dependency",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        },
+        {
+          "cluster_id": 2,
+          "size": 3,
+          "scored_for": [
+            "wx_dependency"
+          ],
+          "mode": "llm",
+          "category": "dependency",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        },
+        {
+          "cluster_id": 3,
+          "size": 2,
+          "scored_for": [
+            "wx_units_logic"
+          ],
+          "mode": "llm",
+          "category": "code_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "weather-env+dep+units",
+      "bugs": [
+        "wx_missing_env",
+        "wx_dependency",
+        "wx_units_logic"
+      ],
+      "failures": 8,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        3,
+        3,
+        2
+      ],
+      "signatures": [
+        "KeyError: 'WEATHER_API_KEY' @ config.py:api_key",
+        "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'? @ cl",
+        "AssertionError: assert <n> == <n> + where <n> = c_to_f(<n>)"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "wx_missing_env",
+          "detected": true,
+          "expected_category": "environment",
+          "predicted_category": "environment",
+          "category_correct": true,
+          "fix_score": 0.0,
+          "confidence": 0.7,
+          "llm_verdict": {
+            "root_cause": "An upgrade of the third-party dependency `fakelib` to version 2.0.0 introduced breaking changes that disrupted the test environment and client behavior, causing WEATHER_API_KEY lookup failures.",
+            "category": "dependency",
+            "confidence": 0.95,
+            "suggested_fix": "Revert `fakelib` to `1.4.2` in `requirements.txt` and the vendored package.",
+            "evidence": [
+              "git_diff shows fakelib bumped from 1.4.2 to 2.0.0",
+              "vendor/site-packages/fakelib/__init__.py shows __version__ = '2.0.0'",
+              "vendor/site-packages/fakelib/http.py shows fetch_json API changes"
+            ],
+            "files": [
+              "requirements.txt",
+              "vendor/site-packages/fakelib/__init__.py",
+              "vendor/site-packages/fakelib/http.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Environment variable WEATHER_API_KEY is not set in CI.",
+            "category": "environment",
+            "confidence": 0.7,
+            "suggested_fix": "Set WEATHER_API_KEY in the CI job env (or secrets), or give it a default via os.environ.get('WEATHER_API_KEY', ...).",
+            "evidence": [
+              "KeyError: 'WEATHER_API_KEY'"
+            ],
+            "files": [
+              "src/weather/config.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": "dependency",
+          "rule_category": "environment",
+          "tool_calls": 4,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ],
+          "root_cause": "An upgrade of the third-party dependency `fakelib` to version 2.0.0 introduced breaking changes that disrupted the test environment and client behavior, causing WEATHER_API_KEY lookup failures.",
+          "suggested_fix": "Revert `fakelib` to `1.4.2` in `requirements.txt` and the vendored package."
+        },
+        {
+          "bug": "wx_dependency",
+          "detected": true,
+          "expected_category": "dependency",
+          "predicted_category": "dependency",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "A dependency update of fakelib from 1.4.2 to 2.0.0 renamed the `timeout` parameter to `timeout_s` in `fetch_json()`, causing a TypeError when `src/weather/client.py` calls it with `timeout=5`.",
+            "category": "dependency",
+            "confidence": 1.0,
+            "suggested_fix": "Update `src/weather/client.py` to use `timeout_s=5` instead of `timeout=5` to match the new fakelib 2.0 API.",
+            "evidence": [
+              "requirements.txt specifies fakelib==2.0.0",
+              "vendor/site-packages/fakelib/http.py defines `def fetch_json(url, *, timeout_s=10, headers=None):`",
+              "src/weather/client.py passes `timeout=5` to `http.fetch_json`"
+            ],
+            "files": [
+              "src/weather/client.py",
+              "requirements.txt"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Library API changed: TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?",
+            "category": "dependency",
+            "confidence": 0.45,
+            "suggested_fix": "Pin the dependency to the last working version or update the call site to the new API.",
+            "evidence": [
+              "TypeError: fetch_json() got an unexpected keyword argument 'timeout'. Did you mean 'timeout_s'?"
+            ],
+            "files": [
+              "src/weather/client.py"
+            ]
+          },
+          "cluster_id": 2,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "llm",
+          "llm_category": "dependency",
+          "rule_category": "dependency",
+          "tool_calls": 4,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source"
+          ],
+          "root_cause": "A dependency update of fakelib from 1.4.2 to 2.0.0 renamed the `timeout` parameter to `timeout_s` in `fetch_json()`, causing a TypeError when `src/weather/client.py` calls it with `timeout=5`.",
+          "suggested_fix": "Update `src/weather/client.py` to use `timeout_s=5` instead of `timeout=5` to match the new fakelib 2.0 API."
+        },
+        {
+          "bug": "wx_units_logic",
+          "detected": true,
+          "expected_category": "code_bug",
+          "predicted_category": "code_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The conversion formula in c_to_f uses celsius * 5 / 9 instead of the correct celsius * 9 / 5.",
+            "category": "code_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Change celsius * 5 / 9 to celsius * 9 / 5 in src/weather/units.py line 2.",
+            "evidence": [
+              "git_diff shows src/weather/units.py was changed from celsius * 9 / 5 to celsius * 5 / 9",
+              "tests fail because c_to_f(100) returns 87.6 instead of 212.0"
+            ],
+            "files": [
+              "src/weather/units.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_units.py:5; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert 87.6 == 212.0 + where 87.6 = c_to_f(100)"
+            ],
+            "files": [
+              "tests/test_units.py"
+            ]
+          },
+          "cluster_id": 3,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "llm",
+          "llm_category": "code_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 6,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "read_source",
+            "read_source",
+            "read_source",
+            "read_source"
+          ],
+          "root_cause": "The conversion formula in c_to_f uses celsius * 5 / 9 instead of the correct celsius * 9 / 5.",
+          "suggested_fix": "Change celsius * 5 / 9 to celsius * 9 / 5 in src/weather/units.py line 2."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_flaky"
+          ],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 1,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "list_files",
+            "read_source",
+            "read_test"
+          ]
+        },
+        {
+          "cluster_id": 2,
+          "size": 1,
+          "scored_for": [],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "search_repo",
+            "search_repo",
+            "read_source",
+            "read_source",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "tasks-flaky",
+      "bugs": [
+        "tasks_flaky"
+      ],
+      "failures": 3,
+      "unlabeled": 0,
+      "clusters": 2,
+      "cluster_sizes": [
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5
+      },
+      "ari": 0.0,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "flaky",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.5,
+          "llm_verdict": {
+            "root_cause": "The test uses an insufficient time.sleep() instead of job.wait(), checking job.result before the background worker has finished execution.",
+            "category": "test_bug",
+            "confidence": 1.0,
+            "suggested_fix": "In tests/test_worker.py, restore `assert job.wait(timeout=5)` instead of `time.sleep(0.05)` (or increase sleep time beyond BATCH_DELAY of 0.2s).",
+            "evidence": [
+              "git_diff shows time.sleep(0.05) replaced job.wait(timeout=5) in tests/test_worker.py",
+              "src/tasks/worker.py defines BATCH_DELAY = 0.2, making a 0.05s sleep too short",
+              "Job.result remains None until the worker finishes and calls job.done.set()"
+            ],
+            "files": [
+              "tests/test_worker.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Timing-sensitive test fails intermittently.",
+            "category": "flaky",
+            "confidence": 0.5,
+            "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps.",
+            "evidence": [
+              "AssertionError: assert None == 42 + where None = <tasks.worker.Job object at 0x000001FAFDA242F0>.result"
+            ],
+            "files": [
+              "tests/test_worker.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 1,
+          "category_source": "rules",
+          "llm_category": "test_bug",
+          "rule_category": "flaky",
+          "tool_calls": 5,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "list_files",
+            "read_source",
+            "read_test"
+          ],
+          "root_cause": "The test uses an insufficient time.sleep() instead of job.wait(), checking job.result before the background worker has finished execution.",
+          "suggested_fix": "In tests/test_worker.py, restore `assert job.wait(timeout=5)` instead of `time.sleep(0.05)` (or increase sleep time beyond BATCH_DELAY of 0.2s)."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_test_bug"
+          ],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 2,
+          "tools": [
+            "git_diff",
+            "read_test",
+            "read_source",
+            "read_source",
+            "search_repo",
+            "list_files"
+          ]
+        }
+      ],
+      "scenario": "tasks-test-bug",
+      "bugs": [
+        "tasks_test_bug"
+      ],
+      "failures": 2,
+      "unlabeled": 0,
+      "clusters": 1,
+      "cluster_sizes": [
+        2
+      ],
+      "signatures": [
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "ari": 1.0,
+      "purity": 1.0,
+      "count_exact": true,
+      "per_bug": [
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "test_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The test expectations in tests/test_schedule.py were incorrectly modified to expect 0,20 instead of 0,10 and 5 instead of 4, while the code implementation correctly computes 0,10 and 4.",
+            "category": "test_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Revert the incorrect test changes in tests/test_schedule.py back to expecting datetime(2026, 1, 2, 0, 10) and 4 runs.",
+            "evidence": [
+              "git diff shows test_next_run_crosses_day was changed to expect datetime(2026, 1, 2, 0, 20) but next_run returned datetime(2026, 1, 2, 0, 10)",
+              "git diff shows test_runs_between_hour was changed to expect 5 but runs_between returned 4"
+            ],
+            "files": [
+              "tests/test_schedule.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.datetime(2026, 1, 1, 23, 50) = datetime(2026, 1, 1, 23, 50) + and datetime.datetime("
+            ],
+            "files": [
+              "tests/test_schedule.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 2,
+          "category_source": "llm",
+          "llm_category": "test_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 6,
+          "tools": [
+            "git_diff",
+            "read_test",
+            "read_source",
+            "read_source",
+            "search_repo",
+            "list_files"
+          ],
+          "root_cause": "The test expectations in tests/test_schedule.py were incorrectly modified to expect 0,20 instead of 0,10 and 5 instead of 4, while the code implementation correctly computes 0,10 and 4.",
+          "suggested_fix": "Revert the incorrect test changes in tests/test_schedule.py back to expecting datetime(2026, 1, 2, 0, 10) and 4 runs."
+        }
+      ]
+    },
+    {
+      "cluster_verdicts": [
+        {
+          "cluster_id": 1,
+          "size": 2,
+          "scored_for": [
+            "tasks_flaky"
+          ],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "search_repo",
+            "read_source"
+          ]
+        },
+        {
+          "cluster_id": 2,
+          "size": 2,
+          "scored_for": [
+            "tasks_test_bug"
+          ],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 1,
+          "tools": [
+            "git_diff",
+            "read_source"
+          ]
+        },
+        {
+          "cluster_id": 3,
+          "size": 1,
+          "scored_for": [],
+          "mode": "llm",
+          "category": "test_bug",
+          "error": null,
+          "retries": 0,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "search_repo",
+            "read_source"
+          ]
+        }
+      ],
+      "scenario": "tasks-flaky+test-bug",
+      "bugs": [
+        "tasks_flaky",
+        "tasks_test_bug"
+      ],
+      "failures": 5,
+      "unlabeled": 0,
+      "clusters": 3,
+      "cluster_sizes": [
+        2,
+        2,
+        1
+      ],
+      "signatures": [
+        "AssertionError: assert None == <n> + where None = <tasks.worker.Job object at <hex>>.result",
+        "AssertionError: assert datetime.datetime(<n>, <n>, <n>, <n>, <n>) == datetime.datetime(<n>, <n>, <n>",
+        "AssertionError: assert [None, None, None] == [<n>, <n>, <n>] At index <n> diff: None != <n> Use -v t"
+      ],
+      "pairwise": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "ari": 0.5454545454545454,
+      "purity": 1.0,
+      "count_exact": false,
+      "per_bug": [
+        {
+          "bug": "tasks_flaky",
+          "detected": true,
+          "expected_category": "flaky",
+          "predicted_category": "flaky",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 0.5,
+          "llm_verdict": {
+            "root_cause": "The test tests/test_worker.py was modified to use an insufficient `time.sleep(0.05)` instead of `job.wait()`, while the background worker has a batch delay of 0.2 seconds (`BATCH_DELAY = 0.2`), causing the job not to finish before `job.result` is checked.",
+            "category": "test_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Revert the changes in tests/test_worker.py to use `job.wait(timeout=5)` (or `job.wait()`) instead of `time.sleep(...)` so the tests correctly wait for jobs to finish.",
+            "evidence": [
+              "git_diff shows tests/test_worker.py was changed from calling `job.wait(timeout=5)` to `time.sleep(0.05)` / `time.sleep(0.1)`",
+              "src/tasks/worker.py defines `BATCH_DELAY = 0.2`, so jobs take at least 0.2 seconds to process",
+              "The tests fail with `AssertionError: assert None == 42` because `job.result` is still `None` when checked after only 0.05s."
+            ],
+            "files": [
+              "tests/test_worker.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "Timing-sensitive test fails intermittently.",
+            "category": "flaky",
+            "confidence": 0.5,
+            "suggested_fix": "Avoid wall-clock assertions: mock time, add tolerance, or wait on a condition instead of fixed sleeps.",
+            "evidence": [
+              "AssertionError: assert None == 42 + where None = <tasks.worker.Job object at 0x000001EC0AD98AD0>.result"
+            ],
+            "files": [
+              "tests/test_worker.py"
+            ]
+          },
+          "cluster_id": 1,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 0,
+          "category_source": "rules",
+          "llm_category": "test_bug",
+          "rule_category": "flaky",
+          "tool_calls": 4,
+          "tools": [
+            "git_diff",
+            "read_source",
+            "search_repo",
+            "read_source"
+          ],
+          "root_cause": "The test tests/test_worker.py was modified to use an insufficient `time.sleep(0.05)` instead of `job.wait()`, while the background worker has a batch delay of 0.2 seconds (`BATCH_DELAY = 0.2`), causing the job not to finish before `job.result` is checked.",
+          "suggested_fix": "Revert the changes in tests/test_worker.py to use `job.wait(timeout=5)` (or `job.wait()`) instead of `time.sleep(...)` so the tests correctly wait for jobs to finish."
+        },
+        {
+          "bug": "tasks_test_bug",
+          "detected": true,
+          "expected_category": "test_bug",
+          "predicted_category": "test_bug",
+          "category_correct": true,
+          "fix_score": 1.0,
+          "confidence": 1.0,
+          "llm_verdict": {
+            "root_cause": "The test expectations in tests/test_schedule.py were incorrectly modified in a recent commit to expect wrong values for next_run and runs_between.",
+            "category": "test_bug",
+            "confidence": 1.0,
+            "suggested_fix": "Revert the changes in tests/test_schedule.py back to the correct expected values: next_run(datetime(2026, 1, 1, 23, 50), 20) should equal datetime(2026, 1, 2, 0, 10), and runs_between(T0, datetime(2026, 1, 1, 13, 0), 15) should equal 4.",
+            "evidence": [
+              "git diff shows tests/test_schedule.py was changed from expecting datetime(2026, 1, 2, 0, 10) to datetime(2026, 1, 2, 0, 20).",
+              "git diff shows tests/test_schedule.py was changed from expecting 4 to 5 for runs_between.",
+              "The actual return value of next_run(datetime(2026, 1, 1, 23, 50), 20) is datetime(2026, 1, 2, 0, 10) since 23:50 + 20 minutes is 00:10 next day."
+            ],
+            "files": [
+              "tests/test_schedule.py"
+            ]
+          },
+          "rule_verdict": {
+            "root_cause": "AssertionError in test assertion: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.",
+            "category": "code_bug",
+            "confidence": 0.4,
+            "suggested_fix": "Inspect the logic exercised at tests/test_schedule.py:15; the code under test likely returns a wrong value or raises unexpectedly.",
+            "evidence": [
+              "AssertionError: assert datetime.datetime(2026, 1, 2, 0, 10) == datetime.datetime(2026, 1, 2, 0, 20) + where datetime.datetime(2026, 1, 2, 0, 10) = next_run(datetime.datetime(2026, 1, 1, 23, 50), 20) + where datetime.datetime(2026, 1, 1, 23, 50) = datetime(2026, 1, 1, 23, 50) + and datetime.datetime("
+            ],
+            "files": [
+              "tests/test_schedule.py"
+            ]
+          },
+          "cluster_id": 2,
+          "mode": "hybrid",
+          "error": null,
+          "retries": 1,
+          "category_source": "llm",
+          "llm_category": "test_bug",
+          "rule_category": "code_bug",
+          "tool_calls": 2,
+          "tools": [
+            "git_diff",
+            "read_source"
+          ],
+          "root_cause": "The test expectations in tests/test_schedule.py were incorrectly modified in a recent commit to expect wrong values for next_run and runs_between.",
+          "suggested_fix": "Revert the changes in tests/test_schedule.py back to the correct expected values: next_run(datetime(2026, 1, 1, 23, 50), 20) should equal datetime(2026, 1, 2, 0, 10), and runs_between(T0, datetime(2026, 1, 1, 13, 0), 15) should equal 4."
+        }
+      ]
+    }
+  ]
+}
