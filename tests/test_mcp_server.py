@@ -42,8 +42,9 @@ def test_analyze_function_with_fake_llm(sample_repo):
         }
     }
     llm = FakeLLM([{"tool": "git_diff", "args": {}}, final] * 3)
-    out = ms.analyze_ci_failures([XML], repo=str(sample_repo), _llm=llm)
+    out = ms.analyze_ci_failures([XML], repo=str(sample_repo), _llm=llm, mode="llm")
     assert out["llm"] == "fake"
+    assert {a["category_source"] for a in out["analyses"]} == {"llm"}
     assert out["analyses"][0]["tool_calls"] == [{"tool": "git_diff", "args": {}}]
     assert {a["category"] for a in out["analyses"]} == {"dependency"}
 

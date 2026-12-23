@@ -27,6 +27,9 @@ inputs:
   model:
     description: "Gemini model name."
     default: "gemini-3.5-flash-lite"
+  mode:
+    description: "hybrid (rules choose the category when confident, LLM writes the fix), llm, or rules."
+    default: "hybrid"
   max-clusters:
     description: "Analyze at most this many root causes (largest first)."
     default: "5"
@@ -66,7 +69,8 @@ runs:
           echo "No test reports found." > "$report"
         else
           cfa analyze "${existing[@]}" --repo "${{ inputs.repo-path }}" \
-            --format markdown --max-clusters "${{ inputs.max-clusters }}" -v -o "$report"
+            --format markdown --mode "${{ inputs.mode }}" \
+            --max-clusters "${{ inputs.max-clusters }}" -v -o "$report"
         fi
         cat "$report" >> "$GITHUB_STEP_SUMMARY"
         echo "report-path=$report" >> "$GITHUB_OUTPUT"

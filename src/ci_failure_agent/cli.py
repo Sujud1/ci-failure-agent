@@ -31,7 +31,20 @@ def build_parser() -> argparse.ArgumentParser:
     an = sub.add_parser("analyze", help="parse, cluster and explain each root cause")
     common(an)
     an.add_argument("--repo", default=".", help="repository root the tests ran against")
-    an.add_argument("--no-llm", action="store_true", help="use rule-based analysis only")
+    an.add_argument(
+        "--mode",
+        choices=["hybrid", "llm", "rules"],
+        default="hybrid",
+        help="hybrid (default): rules pick the category when confident, LLM writes the fix; "
+        "llm: LLM only; rules: no LLM",
+    )
+    an.add_argument("--no-llm", action="store_true", help="shorthand for --mode rules")
+    an.add_argument(
+        "--rule-threshold",
+        type=float,
+        default=0.5,
+        help="hybrid: minimum rule confidence for the rules to choose the category",
+    )
     an.add_argument(
         "--no-require-diff",
         action="store_true",
@@ -139,7 +152,8 @@ def _analyze(args, clusters) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     llm = None
-    if not args.no_llm:
+    mode = "rules" if args.no_llm else args.mode
+    if mode != "rules":
         llm = get_provider(load_settings())
         if llm is None:
             print(
@@ -150,6 +164,8 @@ def _analyze(args, clusters) -> int:
         llm,
         tools,
         max_steps=args.max_steps,
+        mode=mode if llm is not None else "rules",
+        rule_threshold=args.rule_threshold,
         require_diff=not args.no_require_diff,
     )
     results = agent.analyze_all(clusters[: args.max_clusters])

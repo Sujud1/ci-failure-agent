@@ -22,6 +22,10 @@ on:
         description: "Only write the job summary; do not comment on the PR."
         type: boolean
         default: true
+      mode:
+        description: "hybrid, llm or rules."
+        type: string
+        default: hybrid
       max-clusters:
         type: number
         default: 5
@@ -72,4 +76,5 @@ jobs:
           dry-run: ${{ inputs.dry-run }}
           gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
           model: ${{ inputs.model }}
+          mode: ${{ inputs.mode }}
           max-clusters: ${{ inputs.max-clusters }}

@@ -81,6 +81,7 @@ def analyze_ci_failures(
     max_clusters: int = 5,
     max_steps: int = 8,
     output: str = "json",
+    mode: str = "hybrid",
     _llm: Any = None,
 ) -> dict[str, Any] | str:
     """Parse, cluster and explain each root cause with a category and suggested fix.
@@ -90,6 +91,8 @@ def analyze_ci_failures(
         text: raw report/log content, as an alternative to paths.
         repo: repository root that the tests ran against (used to read code and git diff).
         use_llm: use the configured LLM agent (Gemini); false = rule-based analysis.
+        mode: "hybrid" (rules pick the category when confident, LLM writes the fix),
+            "llm" (LLM only) or "rules".
         max_clusters: analyze at most this many clusters (largest first).
         max_steps: tool-call budget per cluster for the agent.
         output: "json" for structured results or "markdown" for a ready-to-post report.
@@ -97,7 +100,11 @@ def analyze_ci_failures(
     failures = _load(paths, text)
     clusters = cluster_failures(failures)
     llm = _llm if _llm is not None else (get_provider(load_settings()) if use_llm else None)
-    agent = TriageAgent(llm, RepoTools(repo), max_steps=max_steps)
+    if not use_llm:
+        mode = "rules"
+    agent = TriageAgent(
+        llm, RepoTools(repo), max_steps=max_steps, mode=mode if llm is not None else "rules"
+    )
     results = agent.analyze_all(clusters[:max_clusters])
     if output == "markdown":
         return render_markdown(clusters, {r.cluster.id: r.verdict for r in results})
@@ -111,6 +118,7 @@ def analyze_ci_failures(
                 "size": r.cluster.size,
                 "tests": [f.test_id for f in r.cluster.failures],
                 "mode": r.mode,
+                "category_source": r.category_source,
                 "tool_calls": [{"tool": s.tool, "args": s.args} for s in r.steps],
                 **r.verdict.to_dict(),
             }
@@ -147,9 +155,10 @@ def build_server():
                 max_clusters: int = 5,
                 max_steps: int = 8,
                 output: str = "json",
+                mode: str = "hybrid",
             ) -> dict[str, Any] | str:
                 return analyze_ci_failures(
-                    paths, text, repo, use_llm, max_clusters, max_steps, output
+                    paths, text, repo, use_llm, max_clusters, max_steps, output, mode
                 )
 
             analyze.__doc__ = analyze_ci_failures.__doc__

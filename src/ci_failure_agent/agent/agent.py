@@ -126,18 +126,57 @@ class Step:
 class ClusterAnalysis:
     cluster: Cluster
     verdict: Verdict
-    mode: str  # "llm" | "heuristic" | "heuristic-fallback"
+    mode: str  # "llm" | "hybrid" | "heuristic" | "heuristic-fallback"
     steps: list[Step] = field(default_factory=list)
     error: str | None = None
+    category_source: str = ""  # "rules" | "llm" (hybrid: which side chose the category)
+    llm_category: str | None = None
+    rule_category: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cluster": self.cluster.to_dict(),
             "verdict": self.verdict.to_dict(),
             "mode": self.mode,
+            "category_source": self.category_source,
+            "llm_category": self.llm_category,
+            "rule_category": self.rule_category,
             "steps": [s.__dict__ for s in self.steps],
             "error": self.error,
         }
+
+
+MODES = ("hybrid", "llm", "rules")
+DEFAULT_RULE_THRESHOLD = 0.5
+
+
+def merge_verdicts(llm_v: Verdict, rule_v: Verdict, threshold: float) -> tuple[Verdict, str]:
+    """Hybrid verdict: the rules' category when they are confident, else the LLM's.
+
+    Root cause, fix, evidence and files always come from the LLM."""
+    if rule_v.confidence >= threshold:
+        category, source = rule_v.category, "rules"
+        if rule_v.category is llm_v.category:
+            confidence = max(rule_v.confidence, llm_v.confidence)
+        else:
+            confidence = rule_v.confidence
+    else:
+        category, source, confidence = llm_v.category, "llm", llm_v.confidence
+    evidence = list(llm_v.evidence)
+    if source == "rules" and rule_v.category is not llm_v.category:
+        evidence.append(
+            f"category from rules ({rule_v.category.value}, {rule_v.confidence:.0%}); "
+            f"LLM said {llm_v.category.value}"
+        )
+    merged = Verdict(
+        root_cause=llm_v.root_cause,
+        category=category,
+        confidence=confidence,
+        suggested_fix=llm_v.suggested_fix,
+        evidence=evidence,
+        files=list(llm_v.files),
+    )
+    return merged, source
 
 
 class TriageAgent:
@@ -147,22 +186,44 @@ class TriageAgent:
         tools: RepoTools,
         max_steps: int = 8,
         *,
+        mode: str = "hybrid",
+        rule_threshold: float = DEFAULT_RULE_THRESHOLD,
         require_diff: bool = True,
     ) -> None:
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}")
         self.llm = llm
         self.tools = tools
         self.max_steps = max_steps
+        self.mode = mode
+        self.rule_threshold = rule_threshold
         self.require_diff = require_diff
 
     def analyze(self, cluster: Cluster) -> ClusterAnalysis:
-        if self.llm is None:
-            return ClusterAnalysis(cluster, heuristic_verdict(cluster, self.tools), "heuristic")
+        rules = heuristic_verdict(cluster, self.tools)
+        if self.llm is None or self.mode == "rules":
+            return ClusterAnalysis(
+                cluster, rules, "heuristic", category_source="rules",
+                rule_category=rules.category.value,
+            )  # fmt: skip
         try:
-            return self._run(cluster)
+            res = self._run(cluster)
         except LLMError as e:
             return ClusterAnalysis(
-                cluster, heuristic_verdict(cluster, self.tools), "heuristic-fallback", error=str(e)
+                cluster, rules, "heuristic-fallback", error=str(e), category_source="rules",
+                rule_category=rules.category.value,
+            )  # fmt: skip
+        res.rule_category = rules.category.value
+        if res.mode != "llm":
+            return res
+        res.llm_category = res.verdict.category.value
+        res.category_source = "llm"
+        if self.mode == "hybrid":
+            res.verdict, res.category_source = merge_verdicts(
+                res.verdict, rules, self.rule_threshold
             )
+            res.mode = "hybrid"
+        return res
 
     # ---------- requirement gate ----------
     def _missing(self, steps: list[Step]) -> list[tuple[str, dict[str, Any]]]:

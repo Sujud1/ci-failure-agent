@@ -55,7 +55,9 @@ def test_agent_uses_tools_then_answers(sample_repo):
             {"thought": "done", "final": FINAL},
         ]
     )
-    res = TriageAgent(llm, RepoTools(sample_repo), require_diff=False).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm", require_diff=False).analyze(
+        _pricing_cluster()
+    )
     assert res.mode == "llm"
     assert res.verdict.category is Category.CODE_BUG
     assert res.verdict.confidence == 0.9
@@ -74,7 +76,9 @@ def test_agent_recovers_from_bad_json_and_bad_category(sample_repo):
     llm = FakeLLM(
         ["not json", {"final": bad_cat}, "```json\n" + json.dumps({"final": FINAL}) + "```"]
     )
-    res = TriageAgent(llm, RepoTools(sample_repo), require_diff=False).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm", require_diff=False).analyze(
+        _pricing_cluster()
+    )
     assert res.mode == "llm" and res.verdict.category is Category.CODE_BUG
     assert "Not valid JSON" in llm.calls[1][-1].content
     assert "category must be one of" in llm.calls[2][-1].content
@@ -88,7 +92,9 @@ def test_agent_unknown_tool_and_missing_tool(sample_repo):
             {"final": FINAL},
         ]
     )
-    res = TriageAgent(llm, RepoTools(sample_repo), require_diff=False).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm", require_diff=False).analyze(
+        _pricing_cluster()
+    )
     assert res.steps[0].observation.startswith("ERROR: unknown tool")
     assert res.mode == "llm"
 
@@ -100,19 +106,23 @@ def test_agent_budget_forces_final(sample_repo):
         return {"tool": "list_files", "args": {}}
 
     llm = FakeLLM(responder=responder)
-    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=3, require_diff=False).analyze(
-        _pricing_cluster()
-    )
+    res = TriageAgent(
+        llm, RepoTools(sample_repo), max_steps=3, mode="llm", require_diff=False
+    ).analyze(_pricing_cluster())
     assert len(res.steps) == 3 and res.mode == "llm"
 
 
 def test_agent_gives_up_to_heuristic(sample_repo):
     llm = FakeLLM(responder=lambda m: "garbage")
-    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=2).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=2, mode="llm").analyze(
+        _pricing_cluster()
+    )
     assert res.mode == "heuristic-fallback" and res.error
     # never produces a final even after budget
     llm = FakeLLM(responder=lambda m: {"tool": "list_files", "args": {}})
-    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=1).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=1, mode="llm").analyze(
+        _pricing_cluster()
+    )
     assert res.mode == "heuristic-fallback"
 
 
@@ -136,7 +146,7 @@ def test_no_llm_uses_heuristics(sample_repo):
 
 
 # ---------------- requirement gate: git diff + dependency files ----------------
-from ci_failure_agent.agent.agent import is_dependency_file  # noqa: E402
+from ci_failure_agent.agent.agent import is_dependency_file, merge_verdicts  # noqa: E402
 
 
 def _bump_dependency(repo):
@@ -176,7 +186,7 @@ def test_gate_requires_git_diff_then_dependency_reads(sample_repo):
             {"final": FINAL},
         ]
     )
-    res = TriageAgent(llm, RepoTools(sample_repo)).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm").analyze(_pricing_cluster())
     assert res.mode == "llm"
     assert [s.tool for s in res.steps] == ["git_diff", "read_source"]
     assert "you must call git_diff()" in llm.calls[1][-1].content
@@ -187,7 +197,7 @@ def test_gate_requires_git_diff_then_dependency_reads(sample_repo):
 def test_gate_auto_runs_checks_when_model_refuses(sample_repo):
     _bump_dependency(sample_repo)
     llm = FakeLLM(responder=lambda m: {"final": FINAL})
-    res = TriageAgent(llm, RepoTools(sample_repo)).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm").analyze(_pricing_cluster())
     assert res.mode == "llm"
     assert [(s.tool, s.thought) for s in res.steps] == [
         ("git_diff", "required check (auto)"),
@@ -205,7 +215,9 @@ def test_gate_auto_runs_checks_when_budget_exhausted(sample_repo):
         return {"tool": "list_files", "args": {}}
 
     llm = FakeLLM(responder=responder)
-    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=2).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), max_steps=2, mode="llm").analyze(
+        _pricing_cluster()
+    )
     assert [s.tool for s in res.steps] == ["list_files", "list_files", "git_diff", "read_source"]
     assert res.mode == "llm"
 
@@ -222,5 +234,48 @@ def test_gate_counts_unreadable_dependency_file(sample_repo):
     _git(sample_repo, "commit", "-q", "-m", "notes")  # HEAD~1 now has requirements.txt
     (sample_repo / "requirements.txt").unlink()
     llm = FakeLLM(responder=lambda m: {"final": FINAL})
-    res = TriageAgent(llm, RepoTools(sample_repo)).analyze(_pricing_cluster())
+    res = TriageAgent(llm, RepoTools(sample_repo), mode="llm").analyze(_pricing_cluster())
     assert res.mode == "llm" and res.steps[-1].observation.startswith("ERROR")
+
+
+# ---------------- hybrid mode ----------------
+def _v(cat, conf, fix="llm fix"):
+    from ci_failure_agent.models import Verdict
+
+    return Verdict("rc", Category(cat), conf, fix, evidence=["e"], files=["f.py"])
+
+
+def test_merge_verdicts():
+    llm_v = _v("code_bug", 0.8)
+    merged, src = merge_verdicts(llm_v, _v("dependency", 0.6, "rule fix"), 0.5)
+    assert (merged.category, src, merged.confidence) == (Category.DEPENDENCY, "rules", 0.6)
+    assert merged.suggested_fix == "llm fix" and merged.files == ["f.py"]
+    assert "LLM said code_bug" in merged.evidence[-1]
+    merged, src = merge_verdicts(llm_v, _v("code_bug", 0.6), 0.5)
+    assert (src, merged.confidence, merged.evidence) == ("rules", 0.8, ["e"])
+    merged, src = merge_verdicts(llm_v, _v("test_bug", 0.4), 0.5)
+    assert (merged.category, src, merged.confidence) == (Category.CODE_BUG, "llm", 0.8)
+
+
+def test_hybrid_mode_end_to_end(sample_repo):
+    clusters = cluster_failures(parse_junit(FIX / "shop_report.xml"))
+    flaky = {"final": dict(FINAL, category="flaky", suggested_fix="LLM-written fix")}
+    llm = FakeLLM(responder=lambda m: flaky)
+    res = TriageAgent(llm, RepoTools(sample_repo)).analyze_all(clusters)  # hybrid is default
+    by_src = {r.cluster.id: (r.mode, r.category_source, r.verdict.category) for r in res}
+    # cluster 1: generic assertion rule (40%) -> LLM category; 2: env var rule (70%) -> rules
+    assert by_src[1] == ("hybrid", "llm", Category.FLAKY)
+    assert by_src[2] == ("hybrid", "rules", Category.ENVIRONMENT)
+    assert all(r.verdict.suggested_fix == "LLM-written fix" for r in res)
+    assert res[1].llm_category == "flaky" and res[1].rule_category == "environment"
+    assert res[1].to_dict()["category_source"] == "rules"
+
+
+def test_rules_mode_and_invalid_mode(sample_repo):
+    import pytest
+
+    c = _pricing_cluster()
+    res = TriageAgent(FakeLLM([]), RepoTools(sample_repo), mode="rules").analyze(c)
+    assert res.mode == "heuristic" and res.category_source == "rules"
+    with pytest.raises(ValueError):
+        TriageAgent(None, RepoTools(sample_repo), mode="magic")

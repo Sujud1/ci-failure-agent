@@ -72,8 +72,13 @@ def test_analyze_with_fake_llm(capsys, sample_repo, monkeypatch):
     monkeypatch.setattr(
         "ci_failure_agent.cli.get_provider", lambda s: FakeLLM(responder=lambda m: final)
     )
-    assert main(["analyze", XML, "--repo", str(sample_repo), "-v"]) == 0
+    assert main(["analyze", XML, "--repo", str(sample_repo), "--mode", "llm", "-v"]) == 0
     assert capsys.readouterr().out.count("category:   flaky") == 3
+    # hybrid (default): confident rules keep env/import categories, LLM fix everywhere
+    assert main(["analyze", XML, "--repo", str(sample_repo), "--no-require-diff"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("category:   flaky") == 1 and "category:   environment" in out
+    assert out.count("fix:        retry") == 3
 
 
 def test_analyze_bad_repo(capsys):
