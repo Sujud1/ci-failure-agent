@@ -4,7 +4,42 @@ from __future__ import annotations
 
 import time
 
-from .base import LLMError, Message
+from .base import LLMError, LLMFatalError, Message
+
+_FATAL_MARKERS = (
+    "404 NOT_FOUND",
+    "401 UNAUTHENTICATED",
+    "403 PERMISSION_DENIED",
+    "API_KEY_INVALID",
+    "per day",  # daily quota: resets at midnight Pacific, retrying only burns requests
+    "PerDay",
+)
+
+
+def is_fatal(err: Exception) -> bool:
+    text = str(err)
+    return any(m in text for m in _FATAL_MARKERS)
+
+
+def response_text(resp) -> str:
+    """Text of the first candidate, read from its parts.
+
+    ``resp.text`` can be empty even though the parts hold the answer, e.g. when Gemini
+    ends the turn with ``MALFORMED_FUNCTION_CALL`` because our JSON tool protocol looks
+    like a native function call to it.
+    """
+    try:
+        text = resp.text
+    except Exception:  # noqa: BLE001 - the SDK property can raise on odd candidates
+        text = None
+    if text and text.strip():
+        return text
+    for cand in getattr(resp, "candidates", None) or []:
+        parts = getattr(getattr(cand, "content", None), "parts", None) or []
+        joined = "".join(getattr(p, "text", None) or "" for p in parts).strip()
+        if joined:
+            return joined
+    return ""
 
 
 class GeminiProvider:
@@ -52,12 +87,14 @@ class GeminiProvider:
                 resp = self._client.models.generate_content(
                     model=self.model, contents=contents, config=config
                 )
-                text = getattr(resp, "text", None)
+                text = response_text(resp)
                 if not text:
                     raise LLMError("empty response from Gemini")
                 return text
             except Exception as e:  # noqa: BLE001 - SDK raises many types
                 last_err = e
+                if is_fatal(e):
+                    raise LLMFatalError(f"Gemini call failed (not retryable): {e}") from e
                 if attempt < self.max_retries - 1:
                     time.sleep(2 ** (attempt + 1))  # 2, 4, 8, 16s: rides out 429/503 spikes
         raise LLMError(f"Gemini call failed after {self.max_retries} attempts: {last_err}")

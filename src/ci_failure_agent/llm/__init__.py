@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .base import LLMError, LLMProvider, Message
+from .base import LLMError, LLMFatalError, LLMProvider, Message
 from .fake import FakeLLM
 
 
@@ -18,4 +18,4 @@ def get_provider(settings=None) -> LLMProvider | None:
     return GeminiProvider(api_key=settings.gemini_api_key, model=settings.model)
 
 
-__all__ = ["FakeLLM", "LLMError", "LLMProvider", "Message", "get_provider"]
+__all__ = ["FakeLLM", "LLMError", "LLMFatalError", "LLMProvider", "Message", "get_provider"]

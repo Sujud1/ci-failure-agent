@@ -18,6 +18,10 @@ class LLMError(RuntimeError):
     """Raised when a provider call fails irrecoverably."""
 
 
+class LLMFatalError(LLMError):
+    """Retrying cannot help: unknown model, bad key, or the daily quota is used up."""
+
+
 @runtime_checkable
 class LLMProvider(Protocol):
     name: str

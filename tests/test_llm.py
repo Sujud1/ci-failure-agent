@@ -82,3 +82,39 @@ def test_get_provider_builds_gemini_with_key():
     pytest.importorskip("google.genai")
     p = get_provider(Settings(gemini_api_key="dummy-key", model="gemini-x"))
     assert isinstance(p, GeminiProvider) and p.model == "gemini-x"
+
+
+def test_response_text_falls_back_to_parts():
+    from ci_failure_agent.llm.gemini import response_text
+
+    part = lambda t: SimpleNamespace(text=t)  # noqa: E731
+    cand = SimpleNamespace(content=SimpleNamespace(parts=[part('{"a": 1}'), part("")]))
+    # MALFORMED_FUNCTION_CALL: .text empty but the parts hold the JSON
+    assert response_text(SimpleNamespace(text="", candidates=[cand])) == '{"a": 1}'
+    assert response_text(SimpleNamespace(text="ok", candidates=[])) == "ok"
+
+    class Raises:
+        candidates = None
+
+        @property
+        def text(self):
+            raise ValueError("no text")
+
+    assert response_text(Raises()) == ""
+    empty = SimpleNamespace(content=SimpleNamespace(parts=None))
+    assert response_text(SimpleNamespace(text=None, candidates=[empty])) == ""
+
+
+def test_gemini_fatal_errors_are_not_retried(monkeypatch):
+    from ci_failure_agent.llm import LLMFatalError
+
+    monkeypatch.setattr("ci_failure_agent.llm.gemini.time.sleep", lambda s: None)
+    quota = RuntimeError("429 RESOURCE_EXHAUSTED. Generate content requests per day limit")
+    models = _FakeModels([quota, "never reached"])
+    p = GeminiProvider("k", client=SimpleNamespace(models=models), max_retries=5)
+    with pytest.raises(LLMFatalError, match="not retryable"):
+        p.complete([Message("user", "u")])
+    assert len(models.kwargs) == 1
+    models = _FakeModels([RuntimeError("404 NOT_FOUND model retired")])
+    with pytest.raises(LLMFatalError):
+        GeminiProvider("k", client=SimpleNamespace(models=models)).complete([Message("user", "u")])
